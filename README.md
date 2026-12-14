@@ -10,15 +10,26 @@ next to your taskbar. Pick a time, press the button, close your eyes.
 
 > **Status:** Windows 7 / 8 / 10 / 11. Single `.exe`, no installer, no dependencies, no admin rights.
 
+> [!WARNING]
+> ### ⚠️ IMPORTANT — `Ringbearer` Title Font Required for the Authentic `M.O.R.I.A.` Look!
+>
+> Due to third-party font licensing, **`ringbearer.ttf` is NOT bundled** in this repository or in the GitHub Releases.
+> **If you do not download and install/place `ringbearer.ttf`, the `M.O.R.I.A.` title font will appear wrong** (it falls back to standard *Georgia*).
+>
+> **How to get the authentic look (takes 10 seconds):**
+> 1. Download **Ringbearer** (by Pete Klassen): [dafont.com/ringbearer.font](https://www.dafont.com/ringbearer.font)
+> 2. Extract **`ringbearer.ttf`** and either **place it in the same folder as `MoriaS.exe`** or right-click → **Install** in Windows.
+
 ## Features
 
 - **Tray flyout** — opens at the tray icon, closes when you click elsewhere or press `Esc`. Never appears on the taskbar or in Alt+Tab.
+- **Native-Hz smooth animations** — DWM VSync-paced (`DwmFlush`) Elven crystal buttons, sliding selection halo, press ripples, traveling Ithildin sheen, and rotating Tengwar runes synced to your monitor's native refresh rate (60 / 144 / 200+ Hz).
 - **Fast input** — presets (15 / 30 / 45 / 60 / 90 min), a custom minutes box, mouse-wheel to nudge the time by 5 minutes, `Enter` to start.
 - **Clear feedback** — large countdown clock, progress bar, "doors close at 23:41", turns red in the last minute.
 - **Tray integration** — icon changes color while a countdown is running, tooltip shows the remaining time, right-click menu for quick *30 / 60 / 90 min* start and *Cancel*.
 - **Survives restarts of the app** — if you exit the app but keep the timer, it resumes where it left off next time. (It does **not** resume after a PC reboot.)
 - **Start with Windows** (silently into the tray), English / Turkish UI (auto-detected on first run), adjustable opacity.
-- **Everything is drawn in code** — the door, trees, inscription band, stars, crown, hammer and anvil are all procedural GDI drawing. No bitmaps are embedded.
+- **Everything is drawn in code** — the door, trees, inscription band, stars, crown, hammer, anvil, and crystal UI widgets are all procedural Win32 GDI / GDI+ drawing. No bitmaps are embedded.
 - Single instance, high-DPI aware, scales down on small screens, recovers if Explorer restarts.
 
 ## Usage
@@ -37,7 +48,7 @@ next to your taskbar. Pick a time, press the button, close your eyes.
 
 ## Download / Build
 
-Grab `moria.exe` from the [Releases](../../releases) page or the latest CI artifact, or build it yourself.
+Grab `MoriaS.exe` from the [Releases](../../releases) page or the latest CI artifact, or build it yourself.
 
 ### Requirements
 - CMake ≥ 3.15
@@ -60,10 +71,11 @@ cmake --build build
 Sources are UTF-8; the CMake file passes `/utf-8` to MSVC automatically. If you compile by hand with
 MSVC, add `/utf-8`.
 
-### Optional title font
-The title uses the *Ringbearer* font if available. It is **not** bundled (check its license
-yourself). Put `ringbearer.ttf` next to `moria.exe` (or install it system-wide). Without it the title
-falls back to Georgia.
+### Required title font (`ringbearer.ttf`)
+> [!IMPORTANT]
+> The `M.O.R.I.A.` title uses the **Ringbearer** font (by Pete Klassen). Because of its separate font license, it is **not** bundled with this repository or in Releases. **If `ringbearer.ttf` is not downloaded, the `M.O.R.I.A.` title font will look wrong** (it falls back to *Georgia*).
+>
+> Download from [dafont.com/ringbearer.font](https://www.dafont.com/ringbearer.font), extract `ringbearer.ttf`, and place it next to `MoriaS.exe` (or install it system-wide in Windows).
 
 ## How it works
 
@@ -79,14 +91,15 @@ Optionally remove `HKCU\Software\MORIA`.
 
 ## Project layout
 ```
-src/main.cpp      application: window, tray, timer logic, settings
-src/door_art.h    procedural Doors-of-Durin drawing (GDI)
-res/              icon, manifest, version resource
+src/main.cpp        application: window, tray, DWM VSync pacer, timer logic, settings
+src/door_art.h      procedural Doors-of-Durin drawing (GDI / GDI+)
+src/ui_widgets.h    procedural Elven crystal buttons, toggles, sliders & animations (GDI+)
+res/                icon, manifest, version resource, preview image
 tools/make_icon.py  regenerates res/moria.ico (needs Pillow)
 ```
 
 ## Contributing
-Issues and pull requests are welcome. Please keep it dependency-free (Win32 + GDI only).
+Issues and pull requests are welcome. Please keep it dependency-free (built-in Windows Win32 + GDI / GDI+ / DWM APIs only).
 
 ## License & disclaimer
 Code: [MIT](LICENSE).

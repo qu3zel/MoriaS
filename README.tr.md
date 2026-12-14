@@ -10,15 +10,26 @@ biçimli bir panel (Durin'in Kapıları) kayarak açılır. Süreyi seç, düğm
 
 > **Durum:** Windows 7 / 8 / 10 / 11. Tek `.exe`, kurulum yok, bağımlılık yok, yönetici hakkı gerekmez.
 
+> [!WARNING]
+> ### ⚠️ ÖNEMLİ — Orijinal `M.O.R.I.A.` Başlığı İçin `Ringbearer` Yazı Tipi Gerekir!
+>
+> Yazı tipi lisansı nedeniyle **`ringbearer.ttf` bu depoya ve GitHub Releases bölümüne eklenmemiştir**.
+> **`ringbearer.ttf` dosyasını indirip kurmazsanız / uygulamanın yanına koymazsanız, `M.O.R.I.A.` başlık fontu yanlış görünecektir** (standart *Georgia* fontuna düşer).
+>
+> **Orijinal görünüm için (10 saniye):**
+> 1. **Ringbearer** fontunu indirin (Pete Klassen): [dafont.com/ringbearer.font](https://www.dafont.com/ringbearer.font)
+> 2. Arşivden çıkan **`ringbearer.ttf`** dosyasını **`MoriaS.exe` ile aynı klasöre koyun** veya sağ tıklayıp Windows'a **Yükle** deyin.
+
 ## Özellikler
 
 - **Tepsi paneli** — simgenin yanında açılır; başka yere tıklayınca ya da `Esc` ile kapanır. Görev çubuğunda ve Alt+Tab'da görünmez.
+- **Ekran yenileme hızına (Native Hz) senkron akıcı animasyonlar** — DWM VSync (`DwmFlush`) ile monitörünün gerçek Hz değerinde (60 / 144 / 200+ Hz) çalışan Elf kristali düğmeler, kayan seçim halesi, tıklama dalgası, gezen Ithildin parıltısı ve dönen Tengwar rünleri.
 - **Hızlı giriş** — hazır süreler (15 / 30 / 45 / 60 / 90 dk), özel dakika kutusu, fare tekerleğiyle 5'er dakika ayar, `Enter` ile başlatma.
 - **Net geri bildirim** — büyük geri sayım saati, ilerleme çubuğu, "kapılar 23:41'de kapanır", son dakikada kırmızı.
 - **Tepsi entegrasyonu** — geri sayım sürerken simge rengi değişir, tooltip kalan süreyi gösterir, sağ tık menüsünde *30 / 60 / 90 dk* hızlı başlatma ve *İptal* vardır.
 - **Uygulama yeniden başlasa da sürer** — uygulamadan çıkıp zamanlayıcıyı bırakırsan, tekrar açtığında kaldığı yerden devam eder. (Bilgisayar yeniden başlatılırsa **devam etmez**.)
 - **Windows ile başla** (sessizce tepsiye), Türkçe / İngilizce arayüz (ilk açılışta sistem dilinden), ayarlanabilir opaklık.
-- **Her şey kodla çizilir** — kapı, ağaçlar, yazıt şeridi, yıldızlar, taç, çekiç ve örs tamamen GDI ile çizilir. Gömülü görsel yoktur.
+- **Her şey kodla çizilir** — kapı, ağaçlar, yazıt şeridi, yıldızlar, taç, çekiç, örs ve kristal arayüz bileşenleri tamamen Win32 GDI / GDI+ ile çizilir. Gömülü görsel yoktur.
 - Tek örnek, yüksek DPI desteği, küçük ekranlarda otomatik küçülme, Explorer yeniden başlarsa simgenin geri gelmesi.
 
 ## Kullanım
@@ -37,7 +48,7 @@ biçimli bir panel (Durin'in Kapıları) kayarak açılır. Süreyi seç, düğm
 
 ## İndir / Derle
 
-`moria.exe` dosyasını [Releases](../../releases) sayfasından ya da son CI çıktısından alabilir veya kendin derleyebilirsin.
+`MoriaS.exe` dosyasını [Releases](../../releases) sayfasından ya da son CI çıktısından alabilir veya kendin derleyebilirsin.
 
 ### Gereksinimler
 - CMake ≥ 3.15
@@ -59,9 +70,11 @@ cmake --build build
 
 Kaynaklar UTF-8'dir; CMake, MSVC'ye `/utf-8` bayrağını otomatik verir. MSVC ile elle derlerken `/utf-8` ekle.
 
-### İsteğe bağlı başlık fontu
-Başlık, varsa *Ringbearer* fontunu kullanır. Font depoya **eklenmemiştir** (lisansını kendin kontrol et).
-`ringbearer.ttf` dosyasını `moria.exe`'nin yanına koy (ya da sisteme kur). Yoksa başlık Georgia ile çizilir.
+### Gerekli başlık fontu (`ringbearer.ttf`)
+> [!IMPORTANT]
+> `M.O.R.I.A.` başlığı **Ringbearer** (Pete Klassen) fontunu kullanır. Ayrı yazı tipi lisansı nedeniyle bu depoya veya Releases bölümüne **eklenmemiştir**. **`ringbearer.ttf` indirilmediği takdirde `M.O.R.I.A.` başlık fontu yanlış görünecektir** (*Georgia* fontuna düşer).
+>
+> [dafont.com/ringbearer.font](https://www.dafont.com/ringbearer.font) adresinden indirip `ringbearer.ttf` dosyasını `MoriaS.exe`'nin yanına koyun (veya Windows'a yükleyin).
 
 ## Nasıl çalışır
 
@@ -77,14 +90,15 @@ Panelin ayarlarından *Windows ile Başla*'yı kapat, tepsi menüsünden çık, 
 
 ## Proje yapısı
 ```
-src/main.cpp      uygulama: pencere, tepsi, zamanlayıcı mantığı, ayarlar
-src/door_art.h    Durin Kapısı çizimleri (GDI)
-res/              ikon, manifest, sürüm kaynağı
+src/main.cpp        uygulama: pencere, tepsi, DWM VSync zamanlayıcı, zamanlayıcı mantığı, ayarlar
+src/door_art.h      Durin Kapısı çizimleri (GDI / GDI+)
+src/ui_widgets.h    Elf kristali düğmeler, anahtarlar, kaydırıcılar ve animasyonlar (GDI+)
+res/                ikon, manifest, sürüm kaynağı, önizleme görseli
 tools/make_icon.py  res/moria.ico dosyasını yeniden üretir (Pillow gerekir)
 ```
 
 ## Katkı
-Issue ve pull request'ler memnuniyetle karşılanır. Lütfen bağımlılıksız kalsın (yalnızca Win32 + GDI).
+Issue ve pull request'ler memnuniyetle karşılanır. Lütfen harici bağımlılıksız kalsın (yalnızca yerleşik Windows Win32 + GDI / GDI+ / DWM API'leri).
 
 ## Lisans ve uyarı
 Kod: [MIT](LICENSE).
