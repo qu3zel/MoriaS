@@ -102,10 +102,12 @@ enum CtrlId {
 
 // ---------------------------------------------------------------- Genel durum
 HWND hMain = NULL, hInput = NULL;
-HFONT hFontTitle = NULL, hFontTime = NULL, hFontTimeCompact = NULL;
+HFONT hFontTitle = NULL, hFontSub = NULL, hFontTime = NULL, hFontTimeCompact = NULL;
 HFONT hFontEdit = NULL, hFontMed = NULL, hFontSmall = NULL, hFontChip = NULL, hFontBadge = NULL;
 HICON hIconIdle = NULL, hIconActive = NULL, hIconBig = NULL;
 NOTIFYICONDATAW nid = {};
+
+static bool g_forceFullClear = true;
 
 // ---------------------------------------------------------------- Önbellekli Statik Kapı + Kalıcı Arka Tampon
 static HDC g_artCacheDC = NULL;
@@ -434,6 +436,7 @@ static void EnsureBackBuffer(HDC refDC, int w, int h) {
     if (!g_backBmp) g_backBmp = CreateCompatibleBitmap(refDC, w, h);
     g_backOld = SelectObject(g_backDC, g_backBmp);
     g_backW = w; g_backH = h;
+    g_forceFullClear = true;
 }
 
 static HRGN EnsureDoorClip(int w, int h) {
@@ -966,15 +969,20 @@ static void ApplyLayeredAlpha(HWND hwnd) {
     SetLayeredWindowAttributes(hwnd, COLOR_CHROMA, a, LWA_ALPHA | LWA_COLORKEY);
 }
 
+static int TargetWindowHeightPx() {
+    return PX((float)((showSettings || isExpandingAnim) ? H_EXP : H_COL));
+}
+
 static void UpdateWindowGeometry(HWND hwnd, bool reposition) {
     if (!hwnd) return;
-    int wpx = PX((float)W_BASE), maxH = PX((float)H_EXP), curDoorH = PX(currentBaseH);
+    int wpx = PX((float)W_BASE), winH = TargetWindowHeightPx(), curDoorH = PX(currentBaseH);
+    g_forceFullClear = true;
     if (reposition && flyoutVisible) {
         Placement pl = ComputePlacement(wpx, curDoorH);
         animTx = pl.x; animTy = pl.y;
-        SetWindowPos(hwnd, HWND_TOPMOST, pl.x, pl.y, wpx, maxH, SWP_NOACTIVATE | SWP_NOCOPYBITS);
+        SetWindowPos(hwnd, HWND_TOPMOST, pl.x, pl.y, wpx, winH, SWP_NOACTIVATE | SWP_NOCOPYBITS);
     } else {
-        SetWindowPos(hwnd, NULL, 0, 0, wpx, maxH, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+        SetWindowPos(hwnd, NULL, 0, 0, wpx, winH, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
     }
     InvalidateRect(hwnd, NULL, FALSE);
 }
@@ -983,21 +991,45 @@ static void UpdateLayout(HWND hwnd, bool reposition) {
     g_s = ComputeScale();
     float s = g_s;
 
-    auto mk = [&](int h, int weight, const wchar_t* face) {
+    auto mk = [&](float h, int weight, const wchar_t* face) {
         return CreateFontW(-(int)(h * s + 0.5f), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                            OUT_OUTLINE_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, VARIABLE_PITCH, face);
     };
-    HFONT nTitle       = haveRingbearer ? mk(38, FW_NORMAL, L"Ringbearer") : mk(32, FW_BOLD, L"Georgia");
-    HFONT nTime        = mk(44, FW_LIGHT, L"Segoe UI Light");
-    HFONT nTimeCompact = mk(36, FW_LIGHT, L"Segoe UI Light");
-    HFONT nEdit        = mk(19, FW_SEMIBOLD, L"Segoe UI");
-    HFONT nMed         = mk(14, FW_NORMAL, L"Georgia");
-    HFONT nSmall       = mk(12, FW_NORMAL, L"Georgia");
-    HFONT nChip        = mk(11, FW_SEMIBOLD, L"Segoe UI");
-    HFONT nBadge       = mk(10, FW_BOLD, L"Segoe UI");
+    HFONT nTitle       = haveRingbearer ? mk(38.0f, FW_NORMAL, L"Ringbearer") : mk(32.0f, FW_BOLD, L"Georgia");
+    HFONT nTime        = mk(44.0f, FW_LIGHT, L"Segoe UI Light");
+    HFONT nTimeCompact = mk(36.0f, FW_LIGHT, L"Segoe UI Light");
+    HFONT nEdit        = mk(19.0f, FW_SEMIBOLD, L"Segoe UI");
+    HFONT nMed         = mk(14.0f, FW_NORMAL, L"Georgia");
+    HFONT nSmall       = mk(12.0f, FW_NORMAL, L"Georgia");
+    HFONT nChip        = mk(11.0f, FW_SEMIBOLD, L"Segoe UI");
+    HFONT nBadge       = mk(10.0f, FW_BOLD, L"Segoe UI");
+
+    // Alt başlık ("DURİN'İN KAPILARI - UYKU PROTOKOLÜ") ağaç dalları arasına (x=82..278, 196px) taşmadan tam sığsın
+    HFONT nSub = NULL;
+    {
+        HDC dcTmp = GetDC(NULL);
+        int maxSubW = PX(192.0f);
+        float subSz = 10.0f;
+        for (int tries = 0; tries < 6; tries++) {
+            if (nSub) DeleteObject(nSub);
+            nSub = mk(subSz, FW_NORMAL, L"Georgia");
+            HGDIOBJ oldF = SelectObject(dcTmp, nSub);
+            SIZE sTr = {}, sEn = {};
+            const wchar_t* t0 = STR[S_SUB][0];
+            const wchar_t* t1 = STR[S_SUB][1];
+            GetTextExtentPoint32W(dcTmp, t0, (int)wcslen(t0), &sTr);
+            GetTextExtentPoint32W(dcTmp, t1, (int)wcslen(t1), &sEn);
+            SelectObject(dcTmp, oldF);
+            int maxW = (sTr.cx > sEn.cx) ? sTr.cx : sEn.cx;
+            if (maxW <= maxSubW || subSz <= 7.5f) break;
+            subSz -= 0.5f;
+        }
+        ReleaseDC(NULL, dcTmp);
+    }
 
     SendMessageW(hInput, WM_SETFONT, (WPARAM)nEdit, TRUE);
     if (hFontTitle)       DeleteObject(hFontTitle);
+    if (hFontSub)         DeleteObject(hFontSub);
     if (hFontTime)        DeleteObject(hFontTime);
     if (hFontTimeCompact) DeleteObject(hFontTimeCompact);
     if (hFontEdit)        DeleteObject(hFontEdit);
@@ -1007,6 +1039,7 @@ static void UpdateLayout(HWND hwnd, bool reposition) {
     if (hFontBadge)       DeleteObject(hFontBadge);
 
     hFontTitle = nTitle;
+    hFontSub = nSub;
     hFontTime = nTime;
     hFontTimeCompact = nTimeCompact;
     hFontEdit = nEdit;
@@ -1109,11 +1142,12 @@ static void ShowFlyout(bool atCursor) {
     g_activeBlend = isTimerActive ? 1.0f : 0.0f;
     UpdateLayout(hMain, false);
 
-    int wpx = PX((float)W_BASE), maxH = PX((float)H_EXP), curDoorH = PX(currentBaseH);
+    int wpx = PX((float)W_BASE), winH = TargetWindowHeightPx(), curDoorH = PX(currentBaseH);
     Placement pl = ComputePlacement(wpx, curDoorH);
     animTx = pl.x; animTy = pl.y; animOffX = pl.offX; animOffY = pl.offY;
 
     flyoutVisible = true;
+    g_forceFullClear = true;
     g_flyoutAnimMode = 1;
     g_flyoutAnimStartMs = NowMs();
     g_flyoutAnimFromA = g_flyoutAlpha;
@@ -1127,7 +1161,7 @@ static void ShowFlyout(bool atCursor) {
     ApplyLayeredAlpha(hMain);
     SetWindowPos(hMain, HWND_TOPMOST, pl.x + (int)((1.0f - g_flyoutAlpha) * pl.offX),
                  pl.y + (int)((1.0f - g_flyoutAlpha) * pl.offY),
-                 wpx, maxH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                 wpx, winH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     SetForegroundWindow(hMain);
     if (!isTimerActive) {
         g_focusedCtrl = CTRL_INPUT;
@@ -1304,6 +1338,14 @@ static void ExecuteControlAction(HWND hwnd, int ctrlId) {
         expandToH = (float)(showSettings ? H_EXP : H_COL);
         expandStartMs = NowMs();
         isExpandingAnim = true;
+        // Animasyon boyunca pencere boyutu sabit (W_BASE x H_EXP) kalır; açılış başında 1 kez büyütülür
+        if (showSettings) {
+            int wpx = PX((float)W_BASE), maxH = PX((float)H_EXP);
+            g_forceFullClear = true;
+            SetWindowPos(hwnd, NULL, 0, 0, wpx, maxH, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+            InvalidateRect(hwnd, NULL, FALSE);
+            UpdateWindow(hwnd);
+        }
         if (!showSettings && (g_focusedCtrl == CTRL_LANG || g_focusedCtrl == CTRL_STARTUP)) {
             g_focusedCtrl = CTRL_SETTINGS;
         }
@@ -1617,6 +1659,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             g_lastFrameMs = now;
 
             bool needPosUpdate = false;
+            bool needShrinkEnd = false;
             int posX = animTx, posY = animTy;
 
             // 1. Ayarlar açılış/kapanış yüksekliği (DWM SetWindowRgn çağrısı olmadan)
@@ -1626,6 +1669,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     t = 1.0;
                     isExpandingAnim = false;
                     currentBaseH = expandToH;
+                    if (!showSettings) needShrinkEnd = true;
                 } else {
                     float u = 1.0f - (float)t;
                     float e = 1.0f - u * u * u;
@@ -1665,7 +1709,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 needPosUpdate = true;
             }
 
-            if (needPosUpdate) {
+            if (needShrinkEnd) {
+                // Kapanış bittiğinde pencereyi tam H_COL (480) yüksekliğine geri indir (görev çubuğu taşması %0)
+                g_forceFullClear = true;
+                SetWindowPos(hwnd, NULL, posX, posY, PX((float)W_BASE), PX((float)H_COL),
+                             SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOCOPYBITS);
+            } else if (needPosUpdate) {
                 SetWindowPos(hwnd, NULL, posX, posY, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             }
 
@@ -1778,13 +1827,17 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             HDC hdc = g_backDC;
             HGDIOBJ origFont = GetCurrentObject(hdc, OBJ_FONT);
 
-            // 0. DWM şeffaf anahtar rengiyle yalnızca aktif/kirli yüksekliği temizle (200Hz/360Hz hız kazancı)
+            // 0. DWM şeffaf anahtar rengiyle temizle (SW_HIDE->SW_SHOW veya boyut değişiminde tam tampon temizliği şart!)
             static int s_prevDoorH = 0;
             int curDoorH = PX(currentBaseH);
             if (curDoorH > clientH) curDoorH = clientH;
             int dirtyH = (curDoorH > s_prevDoorH) ? curDoorH : s_prevDoorH;
+            if ((int)ps.rcPaint.bottom > dirtyH) dirtyH = (int)ps.rcPaint.bottom;
+            if (g_forceFullClear || s_prevDoorH == 0) {
+                dirtyH = clientH;
+                g_forceFullClear = false;
+            }
             if (dirtyH > clientH) dirtyH = clientH;
-            if (s_prevDoorH == 0) dirtyH = clientH; // ilk karede tüm tamponu temizle
             s_prevDoorH = curDoorH;
 
             RECT rcDirty = { 0, 0, clientW, dirtyH };
@@ -2011,13 +2064,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             //  KESKİN CLEARTYPE METİN KATMANI (GDI)
             // =================================================================
 
-            // --- Alt başlık
-            SetTextColor(hdc, RGB(135, 195, 228));
-            SelectObject(hdc, hFontSmall);
+            // --- Alt başlık (iki ağaç dalı arasına taşmadan hizalı)
+            SetTextColor(hdc, RGB(140, 200, 232));
+            SelectObject(hdc, hFontSub ? hFontSub : hFontSmall);
             {
                 std::wstring sub = Tr(S_SUB);
-                RECT r = { 0, PX((float)Y_SUB), PX((float)W_BASE), PX((float)Y_SUB + 18) };
-                DrawTextW(hdc, sub.c_str(), -1, &r, DT_CENTER | DT_SINGLELINE);
+                RECT r = { PX(76.0f), PX((float)Y_SUB + 2.0f), PX((float)W_BASE - 76.0f), PX((float)Y_SUB + 18.0f) };
+                DrawTextW(hdc, sub.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             }
 
             // --- Büyük saat ("mellon" önizlemesi ve 100+ saat kompakt font desteği ile)
@@ -2241,6 +2294,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (hIconActive) DestroyIcon(hIconActive);
             if (hIconBig) DestroyIcon(hIconBig);
             if (hFontTitle) DeleteObject(hFontTitle);
+            if (hFontSub) DeleteObject(hFontSub);
             if (hFontTime) DeleteObject(hFontTime);
             if (hFontTimeCompact) DeleteObject(hFontTimeCompact);
             if (hFontEdit) DeleteObject(hFontEdit);
@@ -2317,7 +2371,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
                                 L"MoriaFlyoutClass", L"M.O.R.I.A. - Doors of Durin",
                                 WS_POPUP | WS_CLIPCHILDREN,
-                                0, 0, W_BASE, H_EXP, NULL, NULL, hInstance, NULL);
+                                0, 0, W_BASE, H_COL, NULL, NULL, hInstance, NULL);
     if (!hwnd) {
         Gdiplus::GdiplusShutdown(gdiplusToken);
         return 0;
