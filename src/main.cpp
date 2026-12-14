@@ -21,9 +21,11 @@
 #include <windows.h>
 #include <windowsx.h>
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <mmsystem.h>
 #include <shellapi.h>
 #include <string>
+#include <queue>
 #include <stdio.h>
 #include <stdlib.h>
 #include <wctype.h>
@@ -36,47 +38,42 @@ static const int W_BASE = 360;
 static const int H_COL = 480;        // ayarlar kapalıyken yükseklik
 static const int H_EXP = 612;        // ayarlar açıkken yükseklik
 static const int Y_TITLE = 112, Y_SUB = 152, Y_TIME = 174, Y_BAR = 228, Y_STATUS = 236;
-static const int Y_CHIPS = 266, Y_LABEL = 296, Y_EDIT = 322, Y_ACTION = 366, Y_SETBTN = 418;
-static const int Y_SEP = 450, Y_LANG = 458, Y_START = 492, Y_OPLBL = 526, Y_OPSLIDER = 556;
+static const int Y_CHIPS = 264, Y_LABEL = 297, Y_EDIT = 322, Y_ACTION = 364, Y_SETBTN = 418;
+static const int Y_SEP = 450, Y_LANG = 458, Y_START = 494, Y_OPLBL = 532, Y_OPSLIDER = 560;
 static const int PRESETS[5] = { 15, 30, 45, 60, 90 };
 
 #include "door_art.h"
+#include "ui_widgets.h"
 
 #ifdef _MSC_VER
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "comctl32.lib")
+#pragma comment(lib, "dwmapi.lib")
 #pragma comment(lib, "winmm.lib")
 #pragma comment(lib, "shell32.lib")
 #pragma comment(lib, "advapi32.lib")
 #endif
 
 // ---------------------------------------------------------------- Renkler
-#define COLOR_CHROMA RGB(1, 2, 3)    // Donanımsal DWM şeffaf anahtar rengi (0ms gecikmeli maskeleme)
-#define COLOR_BG RGB(10, 16, 22)
-#define COLOR_HOVER_BG RGB(22, 38, 54)
+#define COLOR_CHROMA   RGB(1, 2, 3)    // Donanımsal DWM şeffaf anahtar rengi (0ms gecikmeli maskeleme)
+#define COLOR_BG       RGB(10, 16, 22)
+#define COLOR_INPUT_BG RGB(12, 20, 29) // Giriş madalyonu iç cam rengiyle birebir uyumlu
 #define COLOR_ITHILDIN RGB(135, 225, 255)
-#define COLOR_RED RGB(255, 90, 80)
-#define COLOR_AMBER RGB(255, 150, 70)
-#define COLOR_TEXT RGB(215, 240, 255)
-#define COLOR_MUTED RGB(68, 104, 136)
-#define COLOR_BTN_BG RGB(14, 23, 32)
+#define COLOR_RED      RGB(255, 92, 82)
+#define COLOR_AMBER    RGB(255, 150, 70)
+#define COLOR_TEXT     RGB(220, 242, 255)
+#define COLOR_MUTED    RGB(76, 114, 146)
 
 // ---------------------------------------------------------------- Kimlikler
 #define ID_INPUT 101
-#define ID_BTN_ACTION 102
-#define ID_BTN_SETTINGS 104
-#define ID_BTN_LANG 105
-#define ID_BTN_STARTUP 106
-#define ID_CHIP0 110                 // 110..114
 #define ID_TIMER 1001
-#define ID_HOVER_TIMER 1002
-#define ID_ANIM_TIMER 1003
 #define ID_AUTOHIDE 1004
 
 #define WM_TRAYICON (WM_USER + 1)
 #define WM_SHOWFLYOUT (WM_APP + 2)
+#define WM_VSYNC_TICK (WM_APP + 3)
 
 #define IDM_OPEN 201
 #define IDM_Q30 202
@@ -87,19 +84,55 @@ static const int PRESETS[5] = { 15, 30, 45, 60, 90 };
 
 #define MAX_MINUTES 43200            // 30 gün
 
+// Birleşik Canvas Kontrol Kimlikleri (sıfır flicker, non-rectangular GDI+ butonlar)
+enum CtrlId {
+    CTRL_NONE = 0,
+    CTRL_ACTION = 1,
+    CTRL_SETTINGS = 2,
+    CTRL_LANG = 3,
+    CTRL_STARTUP = 4,
+    CTRL_CHIP0 = 5,
+    CTRL_CHIP1 = 6,
+    CTRL_CHIP2 = 7,
+    CTRL_CHIP3 = 8,
+    CTRL_CHIP4 = 9,
+    CTRL_SLIDER = 10,
+    CTRL_INPUT = 11
+};
+
 // ---------------------------------------------------------------- Genel durum
-HWND hMain = NULL, hInput = NULL, hBtnAction = NULL, hBtnSettings = NULL, hBtnLang = NULL, hBtnStartup = NULL;
-HWND hChip[5] = {};
-HFONT hFontTitle = NULL, hFontTime = NULL, hFontEdit = NULL, hFontMed = NULL, hFontSmall = NULL, hFontChip = NULL;
+HWND hMain = NULL, hInput = NULL;
+HFONT hFontTitle = NULL, hFontTime = NULL, hFontTimeCompact = NULL;
+HFONT hFontEdit = NULL, hFontMed = NULL, hFontSmall = NULL, hFontChip = NULL, hFontBadge = NULL;
 HICON hIconIdle = NULL, hIconActive = NULL, hIconBig = NULL;
 NOTIFYICONDATAW nid = {};
 
-// ---------------------------------------------------------------- Önbellekli Statik Kapı Mimari Katmanı
+// ---------------------------------------------------------------- Önbellekli Statik Kapı + Kalıcı Arka Tampon
 static HDC g_artCacheDC = NULL;
 static HBITMAP g_artCacheBmp = NULL;
 static HGDIOBJ g_artCacheOld = NULL;
 static int g_artCacheW = 0, g_artCacheH = 0;
 static float g_artCacheS = 0.0f;
+
+static HDC g_backDC = NULL;
+static HBITMAP g_backBmp = NULL;
+static HGDIOBJ g_backOld = NULL;
+static int g_backW = 0, g_backH = 0;
+
+static HRGN g_clipRgn = NULL;
+static int g_clipW = 0, g_clipH = 0;
+
+static HRGN g_titleClipRgn = NULL;
+static float g_titleClipS = 0.0f;
+static int g_titleTextX = 0, g_titleTextY = 0;
+
+static void FreeTitleClipCache() {
+    if (g_titleClipRgn) {
+        DeleteObject(g_titleClipRgn);
+        g_titleClipRgn = NULL;
+    }
+    g_titleClipS = 0.0f;
+}
 
 static void FreeArtCache() {
     if (g_artCacheDC) {
@@ -115,13 +148,35 @@ static void FreeArtCache() {
     g_artCacheW = 0; g_artCacheH = 0; g_artCacheS = 0.0f;
 }
 
+static void FreeBackBuffer() {
+    if (g_backDC) {
+        if (g_backOld) SelectObject(g_backDC, g_backOld);
+        DeleteDC(g_backDC);
+        g_backDC = NULL;
+        g_backOld = NULL;
+    }
+    if (g_backBmp) {
+        DeleteObject(g_backBmp);
+        g_backBmp = NULL;
+    }
+    g_backW = 0; g_backH = 0;
+}
+
+static void FreeClipCache() {
+    if (g_clipRgn) {
+        DeleteObject(g_clipRgn);
+        g_clipRgn = NULL;
+    }
+    g_clipW = 0; g_clipH = 0;
+}
+
+// ---------------------------------------------------------------- Uygulama & Animasyon Durumu
 int currentStatus = 0;               // 0 hazır, 1 sayıyor, 2 mellon, 3 iptal, 4 kapanıyor
 std::wstring statusText;
 bool isEnglish = false, isStartupEnabled = false, showSettings = false, isTimerActive = false;
 bool warnedOneMinute = false;
 int remainingSeconds = 0, totalSeconds = 0, lastMinutes = 60;
 time_t endTime = 0;
-int currentHoverId = 0;
 int opacityVal = 92;
 bool isDraggingOpacity = false;
 
@@ -130,20 +185,48 @@ float currentBaseH = (float)H_COL;   // yumuşak ayarlar açılış/kapanış y�
 double expandStartMs = 0.0;
 float expandFromH = (float)H_COL, expandToH = (float)H_COL;
 bool isExpandingAnim = false;
-double rippleStartMs = 0.0;          // "mellon" veya başlatma ışık dalgası zamanı
-float btnHoverBlend[20] = {};        // buton yumuşak hover geçişi (0..1)
+double rippleStartMs = 0.0;          // "mellon" veya başlatma kapı ışık dalgası zamanı
 
+// Birleşik Canvas Etkileşim & Delta-Time Animasyon Durumları
+static MoriaUI::AnimButtonState g_btnAnim[10]; // indeks 1..9 (CTRL_ACTION..CTRL_CHIP4)
+static int g_hoverCtrl = CTRL_NONE;
+static int g_pressedCtrl = CTRL_NONE;
+static int g_focusedCtrl = CTRL_INPUT;
+static bool g_showFocusRing = false;
+static bool g_mouseTracked = false;
+static bool g_inputHasFocus = false;
+
+static double g_lastFrameMs = 0.0;
+static float g_activeBlend = 0.0f;       // 0 = hazır camgöbeği, 1 = aktif iptal kızılı
+static float g_chevronAngle = 0.0f;      // 0..180 derece dönen ayarlar oku
+static float g_langBlend = 0.0f;         // 0 = TR, 1 = EN kayan rozet
+static float g_startupBlend = 0.0f;      // 0 = KAPALI, 1 = AÇIK kayan toggle
+static float g_inputFocusBlend = 0.0f;   // 0..1 odaklanma halosu
+static float g_sliderHoverBlend = 0.0f;  // 0..1 kaydırıcı hover halosu
+static float g_chipSelX = 72.0f;         // kayan çip seçim halosu X (taban birim)
+static float g_chipSelAlpha = 0.0f;      // 0..1 (özel dakika yazıldığında yumuşakça sönümlenir)
+static bool  g_chipSelInit = false;
+static float g_displayProgress = 0.0f;   // yumuşak ilerleme çubuğu değeri
+static float g_statusFade = 1.0f;        // durum yazısı değişiminde yumuşak belirme
+
+// Panel Göster/Gizle Animasyon Durumu (tek döngüde senkronize)
 POINT anchorPt = { 0, 0 };
 bool flyoutVisible = false;
-ULONGLONG lastHideTick = 0;
-double animStartMs = 0.0;
+int g_flyoutAnimMode = 0;                // 0 = sabit, 1 = açılıyor, 2 = kapanıyor
+double g_flyoutAnimStartMs = 0.0;
+float g_flyoutAnimFromA = 0.0f;
+float g_flyoutAlpha = 0.0f;
+ULONGLONG lastDeactivateTick = 0;
 int animTx = 0, animTy = 0, animOffX = 0, animOffY = 0;
+
 UINT g_msgTaskbarCreated = 0;
 std::wstring fontPath;
 bool haveRingbearer = false;
 bool g_highResTimerActive = false;
 
-// Yüksek çözünürlüklü (mikrosaniye hassasiyetli) zamanlayıcı
+// =====================================================================
+//  ZAMANLAYICI & ÖLÇEK YARDIMCILARI
+// =====================================================================
 static double NowMs() {
     static LARGE_INTEGER freq = {};
     if (freq.QuadPart == 0) QueryPerformanceFrequency(&freq);
@@ -152,18 +235,139 @@ static double NowMs() {
     return (double)cnt.QuadPart * 1000.0 / (double)freq.QuadPart;
 }
 
-// Aktif monitörün yenileme hızına (Hz) uygun milisaniye adımı (60Hz -> 15ms, 144Hz -> 6ms, 240Hz -> 4ms)
-static UINT GetMonitorFrameIntervalMs() {
+static void GetAnchorMonitorEx(MONITORINFOEXW* miOut) {
+    HMONITOR mon = MonitorFromPoint(anchorPt, MONITOR_DEFAULTTONEAREST);
+    MONITORINFOEXW mi = {};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(mon, &mi);
+    *miOut = mi;
+}
+
+// Aktif monitörün gerçek yenileme hızını (Hz) okur (60Hz / 120Hz / 144Hz / 165Hz / 240Hz / 360Hz+)
+static double GetExactMonitorHz() {
+    MONITORINFOEXW mi = {};
+    GetAnchorMonitorEx(&mi);
     DEVMODEW dm = {};
     dm.dmSize = sizeof(dm);
-    int hz = 60;
-    if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 30)
-        hz = (int)dm.dmDisplayFrequency;
-    if (hz > 240) hz = 240;
-    UINT ms = (UINT)(1000 / hz);
-    if (ms < 4) ms = 4;
-    if (ms > 15) ms = 15;
-    return ms;
+    if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 20) {
+        return (double)dm.dmDisplayFrequency;
+    }
+    DWM_TIMING_INFO dti = {};
+    dti.cbSize = sizeof(dti);
+    if (SUCCEEDED(DwmGetCompositionTimingInfo(NULL, &dti)) &&
+        dti.rateRefresh.uiDenominator > 0 && dti.rateRefresh.uiNumerator > 0) {
+        double dwmHz = (double)dti.rateRefresh.uiNumerator / (double)dti.rateRefresh.uiDenominator;
+        if (dwmHz >= 24.0 && dwmHz <= 1000.0) return dwmHz;
+    }
+    if (EnumDisplaySettingsW(NULL, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 20) {
+        return (double)dm.dmDisplayFrequency;
+    }
+    return 60.0;
+}
+
+// =====================================================================
+//  GERÇEK NATIVE HZ VSYNC ZAMANLAYICI (DwmFlush + Yüksek Hassasiyetli Yedek)
+// =====================================================================
+// Win32 SetTimer Windows'ta USER_TIMER_MINIMUM (10ms) sınırına takıldığı için
+// 144Hz/165Hz/240Hz/360Hz monitörlerde asla native hıza çıkamaz ve 1000Hz farede
+// aç kalır. Bu özel VSync pacer iş parçacığı doğrudan DWM VBlank (DwmFlush)
+// sinyaline kilitlenerek sıfır judder ile tam monitör Hz hızında kare üretir.
+static HANDLE g_vsyncThread = NULL;
+static HANDLE g_vsyncWakeEvent = NULL;
+static volatile LONG g_vsyncActive = 0;
+static volatile LONG g_vsyncStop = 0;
+static volatile LONG g_framePending = 0;
+static volatile LONG g_targetHz = 60;
+
+static DWORD WINAPI VSyncPacerProc(LPVOID) {
+    HANDLE hWaitTimer = CreateWaitableTimerW(NULL, TRUE, NULL);
+    while (InterlockedCompareExchange(&g_vsyncStop, 0, 0) == 0) {
+        if (InterlockedCompareExchange(&g_vsyncActive, 0, 0) == 0) {
+            WaitForSingleObject(g_vsyncWakeEvent, INFINITE);
+            continue;
+        }
+
+        double t0 = NowMs();
+        BOOL dwmOn = FALSE;
+        bool flushed = false;
+        if (SUCCEEDED(DwmIsCompositionEnabled(&dwmOn)) && dwmOn) {
+            if (SUCCEEDED(DwmFlush())) {
+                flushed = true;
+            }
+        }
+        double elapsed = NowMs() - t0;
+
+        // DWM devre dışıysa veya ekran kapalı/RDP nedeniyle DwmFlush anında (<1.0ms) döndüyse
+        // CPU %100 dönmesini önlemek için aktif monitörün tam native periyodu kadar uyu
+        if (!flushed || elapsed < 1.0) {
+            LONG hz = InterlockedCompareExchange(&g_targetHz, 0, 0);
+            if (hz < 30) hz = 60;
+            if (hz > 540) hz = 540;
+            double periodMs = 1000.0 / (double)hz;
+            double remMs = periodMs - elapsed;
+            if (remMs > 0.5) {
+                if (hWaitTimer) {
+                    LARGE_INTEGER due;
+                    due.QuadPart = -(LONGLONG)(remMs * 10000.0);
+                    if (SetWaitableTimer(hWaitTimer, &due, 0, NULL, NULL, FALSE)) {
+                        WaitForSingleObject(hWaitTimer, 50);
+                    } else {
+                        Sleep((DWORD)(remMs + 0.5));
+                    }
+                } else {
+                    Sleep((DWORD)(remMs + 0.5));
+                }
+            }
+        }
+
+        if (InterlockedCompareExchange(&g_vsyncActive, 0, 0) != 0 &&
+            InterlockedCompareExchange(&g_vsyncStop, 0, 0) == 0 && hMain) {
+            if (InterlockedCompareExchange(&g_framePending, 1, 0) == 0) {
+                PostMessageW(hMain, WM_VSYNC_TICK, 0, 0);
+            }
+        }
+    }
+    if (hWaitTimer) CloseHandle(hWaitTimer);
+    return 0;
+}
+
+static void InitVSyncPacer() {
+    if (g_vsyncThread) return;
+    InterlockedExchange(&g_vsyncActive, 0);
+    InterlockedExchange(&g_vsyncStop, 0);
+    InterlockedExchange(&g_framePending, 0);
+    g_vsyncWakeEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_vsyncThread = CreateThread(NULL, 0, VSyncPacerProc, NULL, 0, NULL);
+    if (g_vsyncThread) {
+        SetThreadPriority(g_vsyncThread, THREAD_PRIORITY_ABOVE_NORMAL);
+    }
+}
+
+static void SetVSyncActive(bool active) {
+    if (active) {
+        InterlockedExchange(&g_targetHz, (LONG)(GetExactMonitorHz() + 0.5));
+        InterlockedExchange(&g_framePending, 0);
+        InterlockedExchange(&g_vsyncActive, 1);
+        if (g_vsyncWakeEvent) SetEvent(g_vsyncWakeEvent);
+    } else {
+        InterlockedExchange(&g_vsyncActive, 0);
+        InterlockedExchange(&g_framePending, 0);
+    }
+}
+
+static void StopVSyncPacer() {
+    InterlockedExchange(&g_vsyncActive, 0);
+    InterlockedExchange(&g_vsyncStop, 1);
+    if (g_vsyncWakeEvent) SetEvent(g_vsyncWakeEvent);
+    if (g_vsyncThread) {
+        WaitForSingleObject(g_vsyncThread, 1500);
+        CloseHandle(g_vsyncThread);
+        g_vsyncThread = NULL;
+    }
+    if (g_vsyncWakeEvent) {
+        CloseHandle(g_vsyncWakeEvent);
+        g_vsyncWakeEvent = NULL;
+    }
 }
 
 static void SetHighResTimer(bool enable) {
@@ -174,30 +378,6 @@ static void SetHighResTimer(bool enable) {
         timeEndPeriod(1);
         g_highResTimerActive = false;
     }
-}
-
-static int HoverSlot(int id) {
-    if (id == ID_BTN_ACTION) return 0;
-    if (id == ID_BTN_SETTINGS) return 1;
-    if (id == ID_BTN_LANG) return 2;
-    if (id == ID_BTN_STARTUP) return 3;
-    if (id >= ID_CHIP0 && id < ID_CHIP0 + 5) return 4 + (id - ID_CHIP0);
-    return -1;
-}
-
-static COLORREF LerpColor(COLORREF a, COLORREF b, float t) {
-    if (t <= 0.0f) return a;
-    if (t >= 1.0f) return b;
-    int r = (int)(GetRValue(a) + (GetRValue(b) - GetRValue(a)) * t + 0.5f);
-    int g = (int)(GetGValue(a) + (GetGValue(b) - GetGValue(a)) * t + 0.5f);
-    int bl = (int)(GetBValue(a) + (GetBValue(b) - GetBValue(a)) * t + 0.5f);
-    return RGB(r, g, bl);
-}
-
-// Buton alt-sınıfı: WM_ERASEBKGND mesajını bastırarak beyaz flicker'ı tamamen engeller
-static LRESULT CALLBACK BtnNoFlickerProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
-    if (m == WM_ERASEBKGND) return 1;
-    return DefSubclassProc(h, m, w, l);
 }
 
 static bool FontAvailable(const wchar_t* face) {
@@ -214,8 +394,9 @@ static bool FontAvailable(const wchar_t* face) {
 }
 
 static inline int PX(float v) { return (int)(v * g_s + 0.5f); }
+static inline float PXF(float v) { return v * g_s; }
 
-// Statik kapı mimarisi katmanını önbelleğe çiz (sadece ilk açılışta 1 kez çalışır)
+// Statik kapı mimarisi katmanını önbelleğe çiz (sadece ilk açılışta / DPI değişiminde çalışır)
 static void EnsureArtCache(HDC refDC, int w, int h, float s) {
     if (g_artCacheDC && g_artCacheW == w && g_artCacheH == h && fabsf(g_artCacheS - s) < 0.001f)
         return;
@@ -229,18 +410,50 @@ static void EnsureArtCache(HDC refDC, int w, int h, float s) {
     // 1. Prosedürel Moria Kaya Dokusu (32-bit DIB — taş damarları ve ay ışığı vinyeti)
     RenderRockTextureDIB(g_artCacheDC, w, h, s);
 
-    // 2. Filmdeki Durin'in Kapıları Mimari Çizimi (Çok katmanlı GDI+ Ithildin ışıması)
+    // 2. Filmdeki Durin'in Kapıları Mimari Çizimi (Çok katmanlı GDI+ Ithildin ışıması — DOKUNULMADI)
     Gdiplus::Graphics g(g_artCacheDC);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
     DrawMovieAccurateMoriaDoor(g, s, w, h);
 }
 
+static void EnsureBackBuffer(HDC refDC, int w, int h) {
+    if (g_backDC && g_backW == w && g_backH == h) return;
+    FreeBackBuffer();
+    g_backDC = CreateCompatibleDC(refDC);
+    // 32-bit DIB Section: GDI+ doğrudan RAM piksellerine çizer (DDB kopyalama darbogazını ortadan kaldırır!)
+    BITMAPINFO bmi = {};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = w;
+    bmi.bmiHeader.biHeight = -h;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* bits = NULL;
+    g_backBmp = CreateDIBSection(refDC, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!g_backBmp) g_backBmp = CreateCompatibleBitmap(refDC, w, h);
+    g_backOld = SelectObject(g_backDC, g_backBmp);
+    g_backW = w; g_backH = h;
+}
+
+static HRGN EnsureDoorClip(int w, int h) {
+    if (g_clipRgn && g_clipW == w && g_clipH == h) return g_clipRgn;
+    FreeClipCache();
+    HRGN a = CreateEllipticRgn(0, 0, w + 1, w + 1);
+    HRGN b = CreateRectRgn(0, w / 2, w + 1, h + 1);
+    CombineRgn(a, a, b, RGN_OR);
+    DeleteObject(b);
+    g_clipRgn = a;
+    g_clipW = w;
+    g_clipH = h;
+    return g_clipRgn;
+}
+
 // =====================================================================
 //  DİL / METİN
 // =====================================================================
 enum {
-    S_SUB, S_START, S_CANCEL, S_SETTINGS, S_LANG, S_STARTUP, S_MINLABEL, S_CLOSEAT, S_OPACITY, S_UNIT,
+    S_SUB, S_START, S_CANCEL, S_SETTINGS, S_LANG_LBL, S_STARTUP_LBL, S_MINLABEL, S_CLOSEAT, S_OPACITY, S_UNIT,
     S_M_OPEN, S_M_CANCEL, S_M_EXIT, S_EXIT_Q, S_READY, S_MELLON, S_CANCELLED, S_CLOSING, S_TIPREADY, S_TIPLEFT,
     S_WARN_TITLE, S_WARN_MSG,
     S_COUNT
@@ -251,8 +464,8 @@ static const wchar_t* STR[S_COUNT][2] = {
     { L"Söyle dost ve öyle gir.\n(Uykuyu başlat)", L"Speak friend, and enter.\n(Start Sleep)" },
     { L"Protokolü İptal Et", L"Cancel Protocol" },
     { L"Ayarlar", L"Settings" },
-    { L"Dil: Türkçe", L"Language: English" },
-    { L"Windows ile Başla: ", L"Run at Startup: " },
+    { L"Dil", L"Language" },
+    { L"Windows ile Başla", L"Run at Startup" },
     { L"Dakika (veya 'mellon')", L"Minutes (or 'mellon')" },
     { L"Kapılar şu saatte kapanır: ", L"The doors close at " },
     { L"Ithildin Opaklığı: ", L"Ithildin Opacity: " },
@@ -274,7 +487,6 @@ static const wchar_t* STR[S_COUNT][2] = {
 };
 
 static std::wstring Tr(int id) { return STR[id][isEnglish ? 1 : 0]; }
-static std::wstring OnOff(bool on) { return on ? (isEnglish ? L"ON" : L"AÇIK") : (isEnglish ? L"OFF" : L"KAPALI"); }
 static std::wstring PercentText(int v) { return isEnglish ? (std::to_wstring(v) + L"%") : (L"%" + std::to_wstring(v)); }
 
 static std::wstring FormatHMS(int totalSec) {
@@ -304,17 +516,22 @@ static std::wstring FormatClock(time_t t) {
     return buf;
 }
 
-static void UpdateStatusText() {
+static void UpdateStatusText(bool animate = true) {
+    std::wstring next;
     switch (currentStatus) {
-        case 0: statusText = Tr(S_READY); break;
-        case 1: statusText = Tr(S_CLOSEAT) + FormatClock(endTime); break;
-        case 2: statusText = Tr(S_MELLON); break;
-        case 3: statusText = Tr(S_CANCELLED); break;
-        case 4: statusText = Tr(S_CLOSING); break;
+        case 0: next = Tr(S_READY); break;
+        case 1: next = Tr(S_CLOSEAT) + FormatClock(endTime); break;
+        case 2: next = Tr(S_MELLON); break;
+        case 3: next = Tr(S_CANCELLED); break;
+        case 4: next = Tr(S_CLOSING); break;
+    }
+    if (next != statusText) {
+        statusText = next;
+        if (animate) g_statusFade = 0.0f;
     }
 }
 
-static int ReadMinutesFromEdit(bool* isMellon) {
+static int ReadMinutesFromEdit(bool* isMellon, bool* isValidNum = NULL) {
     wchar_t buf[32] = {};
     if (hInput) GetWindowTextW(hInput, buf, 32);
     std::wstring t = buf;
@@ -322,18 +539,28 @@ static int ReadMinutesFromEdit(bool* isMellon) {
     size_t e = t.find_last_not_of(L" \t");
     t = (b == std::wstring::npos) ? L"" : t.substr(b, e - b + 1);
     for (auto& c : t) c = (wchar_t)towlower(c);
-    if (isMellon) *isMellon = (t == L"mellon");
+    bool mel = (t == L"mellon");
+    if (isMellon) *isMellon = mel;
     wchar_t* endp = NULL;
     long m = wcstol(t.c_str(), &endp, 10);
-    if (t.empty() || *endp != L'\0' || m <= 0) m = 60;
+    bool valid = (!t.empty() && *endp == L'\0' && m > 0);
+    if (isValidNum) *isValidNum = valid;
+    if (!valid) m = 60;
     if (m > MAX_MINUTES) m = MAX_MINUTES;
     return (int)m;
 }
 
 // =====================================================================
-//  SİSTEM / KAYIT DEFTERİ
+//  ARKA PLAN SIRALI SHUTDOWN KUYRUĞU (UI Donmasını %100 Engeller)
 // =====================================================================
-static void RunCommandSilent(const std::wstring& cmd) {
+static CRITICAL_SECTION g_cmdLock;
+static bool g_cmdLockInit = false;
+static HANDLE g_cmdEvent = NULL;
+static HANDLE g_cmdThread = NULL;
+static bool g_cmdStop = false;
+static std::queue<std::wstring> g_cmdQueue;
+
+static void RunCommandSilentSync(const std::wstring& cmd) {
     STARTUPINFOW si = {};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi = {};
@@ -347,13 +574,87 @@ static void RunCommandSilent(const std::wstring& cmd) {
     }
 }
 
-static void RunShutdown(const std::wstring& args) {
+static std::wstring BuildShutdownCmd(const std::wstring& args) {
     wchar_t sysDir[MAX_PATH] = {};
     UINT n = GetSystemDirectoryW(sysDir, MAX_PATH);
     std::wstring exe = (n > 0 && n < MAX_PATH) ? (std::wstring(sysDir) + L"\\shutdown.exe") : std::wstring(L"shutdown.exe");
-    RunCommandSilent(L"\"" + exe + L"\" " + args);
+    return L"\"" + exe + L"\" " + args;
 }
 
+static DWORD WINAPI ShutdownWorkerProc(LPVOID) {
+    while (true) {
+        WaitForSingleObject(g_cmdEvent, INFINITE);
+        while (true) {
+            std::wstring cmd;
+            bool shouldStop = false;
+            EnterCriticalSection(&g_cmdLock);
+            if (!g_cmdQueue.empty()) {
+                cmd = g_cmdQueue.front();
+                g_cmdQueue.pop();
+            } else {
+                shouldStop = g_cmdStop;
+            }
+            LeaveCriticalSection(&g_cmdLock);
+
+            if (!cmd.empty()) {
+                RunCommandSilentSync(cmd);
+            } else {
+                if (shouldStop) return 0;
+                break;
+            }
+        }
+    }
+}
+
+static void InitShutdownWorker() {
+    if (g_cmdLockInit) return;
+    InitializeCriticalSection(&g_cmdLock);
+    g_cmdLockInit = true;
+    g_cmdStop = false;
+    g_cmdEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+    g_cmdThread = CreateThread(NULL, 0, ShutdownWorkerProc, NULL, 0, NULL);
+}
+
+static void EnqueueShutdown(const std::wstring& args) {
+    std::wstring cmd = BuildShutdownCmd(args);
+    if (!g_cmdLockInit || !g_cmdThread) {
+        RunCommandSilentSync(cmd);
+        return;
+    }
+    EnterCriticalSection(&g_cmdLock);
+    g_cmdQueue.push(cmd);
+    LeaveCriticalSection(&g_cmdLock);
+    SetEvent(g_cmdEvent);
+}
+
+static void StopShutdownWorker(bool clearPendingAndCancel) {
+    if (!g_cmdLockInit) return;
+    EnterCriticalSection(&g_cmdLock);
+    if (clearPendingAndCancel) {
+        while (!g_cmdQueue.empty()) g_cmdQueue.pop();
+    }
+    g_cmdStop = true;
+    LeaveCriticalSection(&g_cmdLock);
+    if (g_cmdEvent) SetEvent(g_cmdEvent);
+    if (g_cmdThread) {
+        WaitForSingleObject(g_cmdThread, 6000);
+        CloseHandle(g_cmdThread);
+        g_cmdThread = NULL;
+    }
+    if (g_cmdEvent) {
+        CloseHandle(g_cmdEvent);
+        g_cmdEvent = NULL;
+    }
+    DeleteCriticalSection(&g_cmdLock);
+    g_cmdLockInit = false;
+    if (clearPendingAndCancel) {
+        RunCommandSilentSync(BuildShutdownCmd(L"-a"));
+    }
+}
+
+// =====================================================================
+//  KAYIT DEFTERİ (AYARLAR & OTURUM KORUMA)
+// =====================================================================
 static void MigrateLegacySettings() {
     HKEY hNew;
     DWORD disp = 0;
@@ -412,15 +713,18 @@ static void LoadSettings() {
         if (RegQueryValueExW(hKey, L"MORIA", NULL, &type, NULL, &size) == ERROR_SUCCESS) isStartupEnabled = true;
         RegCloseKey(hKey);
     }
+
+    g_langBlend = isEnglish ? 1.0f : 0.0f;
+    g_startupBlend = isStartupEnabled ? 1.0f : 0.0f;
 }
 
 static void SaveSettings() {
     HKEY hKey;
     if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\MORIA", 0, NULL, 0, KEY_WRITE, NULL, &hKey, NULL) == ERROR_SUCCESS) {
         DWORD val;
-        val = opacityVal; RegSetValueExW(hKey, L"Opacity", 0, REG_DWORD, (const BYTE*)&val, sizeof(val));
+        val = (DWORD)opacityVal; RegSetValueExW(hKey, L"Opacity", 0, REG_DWORD, (const BYTE*)&val, sizeof(val));
         val = isEnglish ? 1 : 0; RegSetValueExW(hKey, L"Lang", 0, REG_DWORD, (const BYTE*)&val, sizeof(val));
-        val = lastMinutes; RegSetValueExW(hKey, L"LastMinutes", 0, REG_DWORD, (const BYTE*)&val, sizeof(val));
+        val = (DWORD)lastMinutes; RegSetValueExW(hKey, L"LastMinutes", 0, REG_DWORD, (const BYTE*)&val, sizeof(val));
         RegCloseKey(hKey);
     }
 }
@@ -565,27 +869,21 @@ static void ShowTrayBalloon(const std::wstring& title, const std::wstring& msg) 
 }
 
 static void Refresh() {
-    if (hMain && flyoutVisible) RedrawWindow(hMain, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    if (hMain && flyoutVisible) InvalidateRect(hMain, NULL, FALSE);
 }
 
 // =====================================================================
-//  YERLEŞİM / ÖLÇEK / ŞEKİL
+//  YERLEŞİM / ÖLÇEK / KONTROL GEOMETRİSİ
 // =====================================================================
 struct Placement { int x, y, offX, offY; };
+struct RectF { float x, y, w, h; };
 
 static int ClampI(int v, int lo, int hi) { if (hi < lo) return lo; return v < lo ? lo : (v > hi ? hi : v); }
 
-static void GetAnchorMonitor(RECT* mr, RECT* wa) {
-    HMONITOR mon = MonitorFromPoint(anchorPt, MONITOR_DEFAULTTONEAREST);
-    MONITORINFO mi = {};
-    mi.cbSize = sizeof(mi);
-    GetMonitorInfoW(mon, &mi);
-    *mr = mi.rcMonitor; *wa = mi.rcWork;
-}
-
 static Placement ComputePlacement(int w, int h) {
-    RECT mr, wa;
-    GetAnchorMonitor(&mr, &wa);
+    MONITORINFOEXW mi = {};
+    GetAnchorMonitorEx(&mi);
+    RECT mr = mi.rcMonitor, wa = mi.rcWork;
     int edge = 0;                                  // 0 alt, 1 üst, 2 sol, 3 sağ
     if (wa.bottom < mr.bottom) edge = 0;
     else if (wa.top > mr.top) edge = 1;
@@ -594,17 +892,18 @@ static Placement ComputePlacement(int w, int h) {
     const int mg = 12;
     Placement p = {};
     switch (edge) {
-        case 0: p.x = ClampI(anchorPt.x - w / 2, wa.left + mg, wa.right - w - mg); p.y = wa.bottom - h - mg; p.offY = 18; break;
-        case 1: p.x = ClampI(anchorPt.x - w / 2, wa.left + mg, wa.right - w - mg); p.y = wa.top + mg; p.offY = -18; break;
-        case 2: p.x = wa.left + mg; p.y = ClampI(anchorPt.y - h / 2, wa.top + mg, wa.bottom - h - mg); p.offX = -18; break;
-        default: p.x = wa.right - w - mg; p.y = ClampI(anchorPt.y - h / 2, wa.top + mg, wa.bottom - h - mg); p.offX = 18; break;
+        case 0: p.x = ClampI(anchorPt.x - w / 2, wa.left + mg, wa.right - w - mg); p.y = wa.bottom - h - mg; p.offY = 16; break;
+        case 1: p.x = ClampI(anchorPt.x - w / 2, wa.left + mg, wa.right - w - mg); p.y = wa.top + mg; p.offY = -16; break;
+        case 2: p.x = wa.left + mg; p.y = ClampI(anchorPt.y - h / 2, wa.top + mg, wa.bottom - h - mg); p.offX = -16; break;
+        default: p.x = wa.right - w - mg; p.y = ClampI(anchorPt.y - h / 2, wa.top + mg, wa.bottom - h - mg); p.offX = 16; break;
     }
     return p;
 }
 
 static float ComputeScale() {
-    RECT mr, wa;
-    GetAnchorMonitor(&mr, &wa);
+    MONITORINFOEXW mi = {};
+    GetAnchorMonitorEx(&mi);
+    RECT wa = mi.rcWork;
     float maxS = ((wa.bottom - wa.top) - 36.0f) / (float)H_EXP;
     float s = dpiScale;
     if (s > maxS) s = maxS;
@@ -612,24 +911,63 @@ static float ComputeScale() {
     return s;
 }
 
-// Bellek DC üzerinde kapı kemeri kırpma bölgesi oluşturur (DWM SetWindowRgn çağrısı yapmadan 0.01ms'de kırpar)
-static HRGN CreateDoorClipRgn(int w, int h) {
-    HRGN a = CreateEllipticRgn(0, 0, w + 1, w + 1);
-    HRGN b = CreateRectRgn(0, w / 2, w + 1, h + 1);
-    CombineRgn(a, a, b, RGN_OR);
-    DeleteObject(b);
-    return a;
+static float DrawerProgress() {
+    return MoriaUI::ClampF((currentBaseH - (float)H_COL) / (float)(H_EXP - H_COL), 0.0f, 1.0f);
 }
 
-static void SetOpacityLayered(HWND hwnd) {
-    SetLayeredWindowAttributes(hwnd, COLOR_CHROMA, (BYTE)((255 * opacityVal) / 100), LWA_ALPHA | LWA_COLORKEY);
+static RectF GetCtrlRect(int ctrlId, float drawerSlidePx = 0.0f) {
+    switch (ctrlId) {
+        case CTRL_ACTION:   return { PXF(70.0f),  PXF((float)Y_ACTION), PXF(220.0f), PXF(46.0f) };
+        case CTRL_SETTINGS: return { PXF(118.0f), PXF((float)Y_SETBTN), PXF(124.0f), PXF(25.0f) };
+        case CTRL_LANG:     return { PXF(70.0f),  PXF((float)Y_LANG)  + drawerSlidePx, PXF(220.0f), PXF(30.0f) };
+        case CTRL_STARTUP:  return { PXF(70.0f),  PXF((float)Y_START) + drawerSlidePx, PXF(220.0f), PXF(30.0f) };
+        case CTRL_SLIDER:   return { PXF(74.0f),  PXF((float)Y_OPSLIDER - 13.0f) + drawerSlidePx, PXF(212.0f), PXF(26.0f) };
+        case CTRL_INPUT:    return { PXF(132.0f), PXF((float)Y_EDIT - 3.0f), PXF(96.0f), PXF(30.0f) };
+        default:
+            if (ctrlId >= CTRL_CHIP0 && ctrlId <= CTRL_CHIP4) {
+                int i = ctrlId - CTRL_CHIP0;
+                return { PXF(72.0f + i * 44.0f), PXF((float)Y_CHIPS + 3.0f), PXF(40.0f), PXF(22.0f) };
+            }
+            return { 0, 0, 0, 0 };
+    }
+}
+
+static bool PtInRectF(const RectF& r, float x, float y) {
+    return (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+}
+
+static int HitTestControl(int x, int y) {
+    if (g_flyoutAnimMode == 2) return CTRL_NONE;
+    float fx = (float)x, fy = (float)y;
+    if (fy > PXF(currentBaseH)) return CTRL_NONE;
+
+    if (PtInRectF(GetCtrlRect(CTRL_ACTION), fx, fy))   return CTRL_ACTION;
+    if (PtInRectF(GetCtrlRect(CTRL_SETTINGS), fx, fy)) return CTRL_SETTINGS;
+
+    if (!isTimerActive) {
+        for (int i = 0; i < 5; i++) {
+            if (PtInRectF(GetCtrlRect(CTRL_CHIP0 + i), fx, fy)) return CTRL_CHIP0 + i;
+        }
+    }
+
+    float dp = DrawerProgress();
+    if (showSettings && dp > 0.65f) {
+        float drawerAlpha = MoriaUI::ClampF((dp - 0.12f) / 0.88f, 0.0f, 1.0f);
+        float drawerSlide = (1.0f - drawerAlpha) * (-8.0f * g_s);
+        if (PtInRectF(GetCtrlRect(CTRL_LANG, drawerSlide), fx, fy))            return CTRL_LANG;
+        if (PtInRectF(GetCtrlRect(CTRL_STARTUP, drawerSlide * 1.15f), fx, fy)) return CTRL_STARTUP;
+        if (PtInRectF(GetCtrlRect(CTRL_SLIDER, drawerSlide * 1.25f), fx, fy))  return CTRL_SLIDER;
+    }
+    return CTRL_NONE;
+}
+
+static void ApplyLayeredAlpha(HWND hwnd) {
+    BYTE a = MoriaUI::ClampB(((255.0f * (float)opacityVal) / 100.0f) * g_flyoutAlpha);
+    SetLayeredWindowAttributes(hwnd, COLOR_CHROMA, a, LWA_ALPHA | LWA_COLORKEY);
 }
 
 static void UpdateWindowGeometry(HWND hwnd, bool reposition) {
     if (!hwnd) return;
-    // Pencere yüzeyini her zaman tam (W_BASE x H_EXP) boyutta tutuyoruz;
-    // konumlandırmayı ise aktif kapı yüksekliğine (PX(currentBaseH)) göre yapıyoruz ki
-    // kapının alt eşiği her zaman görev çubuğunun (taskbar) hemen 12px üstüne otursun!
     int wpx = PX((float)W_BASE), maxH = PX((float)H_EXP), curDoorH = PX(currentBaseH);
     if (reposition && flyoutVisible) {
         Placement pl = ComputePlacement(wpx, curDoorH);
@@ -649,123 +987,84 @@ static void UpdateLayout(HWND hwnd, bool reposition) {
         return CreateFontW(-(int)(h * s + 0.5f), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                            OUT_OUTLINE_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, VARIABLE_PITCH, face);
     };
-    HFONT nTitle = haveRingbearer ? mk(38, FW_NORMAL, L"Ringbearer") : mk(32, FW_BOLD, L"Georgia");
-    HFONT nTime = mk(44, FW_LIGHT, L"Segoe UI Light");
-    HFONT nEdit = mk(20, FW_SEMIBOLD, L"Segoe UI");
-    HFONT nMed = mk(15, FW_NORMAL, L"Georgia");
-    HFONT nSmall = mk(12, FW_NORMAL, L"Georgia");
-    HFONT nChip = mk(12, FW_SEMIBOLD, L"Segoe UI");
+    HFONT nTitle       = haveRingbearer ? mk(38, FW_NORMAL, L"Ringbearer") : mk(32, FW_BOLD, L"Georgia");
+    HFONT nTime        = mk(44, FW_LIGHT, L"Segoe UI Light");
+    HFONT nTimeCompact = mk(36, FW_LIGHT, L"Segoe UI Light");
+    HFONT nEdit        = mk(19, FW_SEMIBOLD, L"Segoe UI");
+    HFONT nMed         = mk(14, FW_NORMAL, L"Georgia");
+    HFONT nSmall       = mk(12, FW_NORMAL, L"Georgia");
+    HFONT nChip        = mk(11, FW_SEMIBOLD, L"Segoe UI");
+    HFONT nBadge       = mk(10, FW_BOLD, L"Segoe UI");
 
     SendMessageW(hInput, WM_SETFONT, (WPARAM)nEdit, TRUE);
-    if (hFontTitle) DeleteObject(hFontTitle);
-    if (hFontTime) DeleteObject(hFontTime);
-    if (hFontEdit) DeleteObject(hFontEdit);
-    if (hFontMed) DeleteObject(hFontMed);
-    if (hFontSmall) DeleteObject(hFontSmall);
-    if (hFontChip) DeleteObject(hFontChip);
-    hFontTitle = nTitle; hFontTime = nTime; hFontEdit = nEdit; hFontMed = nMed; hFontSmall = nSmall; hFontChip = nChip;
+    if (hFontTitle)       DeleteObject(hFontTitle);
+    if (hFontTime)        DeleteObject(hFontTime);
+    if (hFontTimeCompact) DeleteObject(hFontTimeCompact);
+    if (hFontEdit)        DeleteObject(hFontEdit);
+    if (hFontMed)         DeleteObject(hFontMed);
+    if (hFontSmall)       DeleteObject(hFontSmall);
+    if (hFontChip)        DeleteObject(hFontChip);
+    if (hFontBadge)       DeleteObject(hFontBadge);
 
-    MoveWindow(hInput, PX(144), PX((float)Y_EDIT), PX(72), PX(26), TRUE);
-    for (int i = 0; i < 5; i++)
-        MoveWindow(hChip[i], PX((float)(71 + i * 45)), PX((float)Y_CHIPS), PX(38), PX(26), TRUE);
-    MoveWindow(hBtnAction, PX(71), PX((float)Y_ACTION), PX(218), PX(46), TRUE);
-    MoveWindow(hBtnSettings, PX(125), PX((float)Y_SETBTN), PX(110), PX(24), TRUE);
-    MoveWindow(hBtnLang, PX(71), PX((float)Y_LANG), PX(218), PX(28), TRUE);
-    MoveWindow(hBtnStartup, PX(71), PX((float)Y_START), PX(218), PX(28), TRUE);
+    hFontTitle = nTitle;
+    hFontTime = nTime;
+    hFontTimeCompact = nTimeCompact;
+    hFontEdit = nEdit;
+    hFontMed = nMed;
+    hFontSmall = nSmall;
+    hFontChip = nChip;
+    hFontBadge = nBadge;
+
+    // Yerel EDIT kontrolü, pahlı Elf madalyonunun düz orta alanına kusursuz oturur
+    MoveWindow(hInput, PX(144.0f), PX((float)Y_EDIT), PX(72.0f), PX(24.0f), TRUE);
 
     UpdateWindowGeometry(hwnd, reposition);
 }
 
 // =====================================================================
-//  PANELİ GÖSTER / GİZLE
+//  PROTOKOL İŞLEMLERİ (Ön Bildirimler)
 // =====================================================================
-static void ShowFlyout(bool atCursor) {
-    if (atCursor) {
-        GetCursorPos(&anchorPt);
-    } else {
-        POINT z = { 0, 0 };
-        MONITORINFO mi = {};
-        mi.cbSize = sizeof(mi);
-        GetMonitorInfoW(MonitorFromPoint(z, MONITOR_DEFAULTTOPRIMARY), &mi);
-        anchorPt.x = mi.rcWork.right - 1;
-        anchorPt.y = mi.rcWork.bottom - 1;
-    }
-    isExpandingAnim = false;
-    currentBaseH = (float)(showSettings ? H_EXP : H_COL);
-    UpdateLayout(hMain, false);
+static void HideFlyoutImmediate();
+static void StartHideFlyout();
+static void ExecuteControlAction(HWND hwnd, int ctrlId);
 
-    int wpx = PX((float)W_BASE), maxH = PX((float)H_EXP), curDoorH = PX(currentBaseH);
-    Placement pl = ComputePlacement(wpx, curDoorH);
-    animTx = pl.x; animTy = pl.y; animOffX = pl.offX; animOffY = pl.offY;
-
-    ShowWindow(hBtnLang, showSettings ? SW_SHOW : SW_HIDE);
-    ShowWindow(hBtnStartup, showSettings ? SW_SHOW : SW_HIDE);
-
-    flyoutVisible = true;
-    SetHighResTimer(true);                         // Monitör Hz hızında (144Hz/240Hz) pürüzsüz zamanlayıcı
-    UINT frameMs = GetMonitorFrameIntervalMs();
-
-    SetLayeredWindowAttributes(hMain, COLOR_CHROMA, 0, LWA_ALPHA | LWA_COLORKEY);
-    SetWindowPos(hMain, HWND_TOPMOST, pl.x + pl.offX, pl.y + pl.offY, wpx, maxH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    SetForegroundWindow(hMain);
-    if (!isTimerActive) {
-        SetFocus(hInput);
-        SendMessageW(hInput, EM_SETSEL, 0, -1);
-    }
-    animStartMs = NowMs();
-    SetTimer(hMain, ID_ANIM_TIMER, frameMs, NULL);
-    SetTimer(hMain, ID_HOVER_TIMER, frameMs, NULL);
-    Refresh();
-}
-
-static void HideFlyout() {
-    if (!flyoutVisible) return;
-    flyoutVisible = false;
-    isExpandingAnim = false;
-    KillTimer(hMain, ID_ANIM_TIMER);
-    KillTimer(hMain, ID_HOVER_TIMER);
-    KillTimer(hMain, ID_AUTOHIDE);
-    SetHighResTimer(false);
-    if (isDraggingOpacity) { isDraggingOpacity = false; ReleaseCapture(); }
-    ShowWindow(hMain, SW_HIDE);
-    currentHoverId = 0;
-    lastHideTick = GetTickCount64();
-}
-
-// =====================================================================
-//  PROTOKOL
-// =====================================================================
 static void StartProtocol(int minutes) {
     if (minutes <= 0) minutes = 60;
     if (minutes > MAX_MINUTES) minutes = MAX_MINUTES;
 
-    RunShutdown(L"-a");
+    EnqueueShutdown(L"-a");
     remainingSeconds = minutes * 60;
     totalSeconds = remainingSeconds;
     warnedOneMinute = (remainingSeconds <= 60);
-    RunShutdown(L"-s -t " + std::to_wstring(remainingSeconds));
+    EnqueueShutdown(L"-s -t " + std::to_wstring(remainingSeconds));
 
     endTime = time(NULL) + remainingSeconds;
     isTimerActive = true;
     currentStatus = 1;
     lastMinutes = minutes;
     rippleStartMs = NowMs();
+    g_displayProgress = 0.0f;
     SetTimer(hMain, ID_TIMER, 500, NULL);
     SavePending(true);
     SaveSettings();
     SetWindowTextW(hInput, std::to_wstring(minutes).c_str());
     SendMessageW(hInput, EM_SETREADONLY, TRUE, 0);
+    if (g_focusedCtrl == CTRL_INPUT || (g_focusedCtrl >= CTRL_CHIP0 && g_focusedCtrl <= CTRL_CHIP4)) {
+        g_focusedCtrl = CTRL_NONE;
+        SetFocus(hMain);
+    }
     UpdateStatusText();
     UpdateTray();
     Refresh();
 }
 
 static void CancelProtocol() {
-    RunShutdown(L"-a");
+    EnqueueShutdown(L"-a");
     KillTimer(hMain, ID_TIMER);
     KillTimer(hMain, ID_AUTOHIDE);
     isTimerActive = false;
     currentStatus = 3;
+    rippleStartMs = NowMs();
     SavePending(false);
     SendMessageW(hInput, EM_SETREADONLY, FALSE, 0);
     UpdateStatusText();
@@ -774,7 +1073,7 @@ static void CancelProtocol() {
 }
 
 static void StopMellon() {
-    RunShutdown(L"-a");
+    EnqueueShutdown(L"-a");
     KillTimer(hMain, ID_TIMER);
     KillTimer(hMain, ID_AUTOHIDE);
     isTimerActive = false;
@@ -788,18 +1087,110 @@ static void StopMellon() {
     Refresh();
 }
 
+// =====================================================================
+//  PANELİ GÖSTER / GİZLE (Tek Birleşik Animasyon Döngüsüyle)
+// =====================================================================
+static void ShowFlyout(bool atCursor) {
+    if (atCursor) {
+        GetCursorPos(&anchorPt);
+    } else {
+        POINT z = { 0, 0 };
+        MONITORINFO mi = {};
+        mi.cbSize = sizeof(mi);
+        GetMonitorInfoW(MonitorFromPoint(z, MONITOR_DEFAULTTOPRIMARY), &mi);
+        anchorPt.x = mi.rcWork.right - 1;
+        anchorPt.y = mi.rcWork.bottom - 1;
+    }
+
+    KillTimer(hMain, ID_AUTOHIDE);
+    isExpandingAnim = false;
+    currentBaseH = (float)(showSettings ? H_EXP : H_COL);
+    g_chevronAngle = showSettings ? 180.0f : 0.0f;
+    g_activeBlend = isTimerActive ? 1.0f : 0.0f;
+    UpdateLayout(hMain, false);
+
+    int wpx = PX((float)W_BASE), maxH = PX((float)H_EXP), curDoorH = PX(currentBaseH);
+    Placement pl = ComputePlacement(wpx, curDoorH);
+    animTx = pl.x; animTy = pl.y; animOffX = pl.offX; animOffY = pl.offY;
+
+    flyoutVisible = true;
+    g_flyoutAnimMode = 1;
+    g_flyoutAnimStartMs = NowMs();
+    g_flyoutAnimFromA = g_flyoutAlpha;
+    g_lastFrameMs = g_flyoutAnimStartMs;
+    g_hoverCtrl = CTRL_NONE;
+    g_pressedCtrl = CTRL_NONE;
+    g_showFocusRing = false;
+
+    SetHighResTimer(true);
+
+    ApplyLayeredAlpha(hMain);
+    SetWindowPos(hMain, HWND_TOPMOST, pl.x + (int)((1.0f - g_flyoutAlpha) * pl.offX),
+                 pl.y + (int)((1.0f - g_flyoutAlpha) * pl.offY),
+                 wpx, maxH, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetForegroundWindow(hMain);
+    if (!isTimerActive) {
+        g_focusedCtrl = CTRL_INPUT;
+        SetFocus(hInput);
+        SendMessageW(hInput, EM_SETSEL, 0, -1);
+    } else {
+        g_focusedCtrl = CTRL_NONE;
+        SetFocus(hMain);
+    }
+    SetVSyncActive(true);
+    Refresh();
+}
+
+static void HideFlyoutImmediate() {
+    if (!flyoutVisible && g_flyoutAnimMode == 0) return;
+    flyoutVisible = false;
+    g_flyoutAnimMode = 0;
+    g_flyoutAlpha = 0.0f;
+    isExpandingAnim = false;
+    SetVSyncActive(false);
+    KillTimer(hMain, ID_AUTOHIDE);
+    SetHighResTimer(false);
+    if (isDraggingOpacity || g_pressedCtrl != CTRL_NONE) {
+        isDraggingOpacity = false;
+        g_pressedCtrl = CTRL_NONE;
+        ReleaseCapture();
+    }
+    ShowWindow(hMain, SW_HIDE);
+    g_hoverCtrl = CTRL_NONE;
+    g_mouseTracked = false;
+}
+
+static void StartHideFlyout() {
+    if (!flyoutVisible || g_flyoutAnimMode == 2) return;
+    KillTimer(hMain, ID_AUTOHIDE);
+    if (isDraggingOpacity || g_pressedCtrl != CTRL_NONE) {
+        isDraggingOpacity = false;
+        g_pressedCtrl = CTRL_NONE;
+        ReleaseCapture();
+    }
+    g_flyoutAnimMode = 2;
+    g_flyoutAnimStartMs = NowMs();
+    g_flyoutAnimFromA = g_flyoutAlpha;
+    g_hoverCtrl = CTRL_NONE;
+}
+
 static void ExitApp() {
+    bool cancelOnExit = false;
     if (isTimerActive) {
-        HideFlyout();
+        HideFlyoutImmediate();
         int r = MessageBoxW(NULL, Tr(S_EXIT_Q).c_str(), L"M.O.R.I.A.", MB_YESNOCANCEL | MB_ICONQUESTION | MB_TOPMOST);
         if (r == IDCANCEL) return;
-        if (r == IDYES) { RunShutdown(L"-a"); SavePending(false); }
+        if (r == IDYES) {
+            cancelOnExit = true;
+            SavePending(false);
+        }
     }
+    StopShutdownWorker(cancelOnExit);
     DestroyWindow(hMain);
 }
 
 static void ShowTrayMenu() {
-    HideFlyout();
+    HideFlyoutImmediate();
     HMENU m = CreatePopupMenu();
     AppendMenuW(m, MF_STRING, IDM_OPEN, Tr(S_M_OPEN).c_str());
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
@@ -834,90 +1225,138 @@ static void ShowTrayMenu() {
     }
 }
 
-static void UpdateButtonTexts() {
-    SetWindowTextW(hBtnAction, Tr(S_START).c_str());
-    SetWindowTextW(hBtnSettings, Tr(S_SETTINGS).c_str());
-    SetWindowTextW(hBtnLang, Tr(S_LANG).c_str());
-    SetWindowTextW(hBtnStartup, (Tr(S_STARTUP) + OnOff(isStartupEnabled)).c_str());
+// =====================================================================
+//  KLAVYE ODAK & KONTROL İŞLEYİCİLERİ
+// =====================================================================
+static void StepMinutes(int delta) {
+    if (isTimerActive) return;
+    bool mel = false, valid = false;
+    int m = ReadMinutesFromEdit(&mel, &valid);
+    if (mel || !valid) m = lastMinutes;
+    else {
+        if (m == 1 && delta == 5) m = 5;
+        else if (m == 5 && delta == -5) m = 1;
+        else m += delta;
+    }
+    if (m < 1) m = 1;
+    if (m > MAX_MINUTES) m = MAX_MINUTES;
+    SetWindowTextW(hInput, std::to_wstring(m).c_str());
+    SendMessageW(hInput, EM_SETSEL, 0, -1);
 }
 
-// Taş oyma yarı-saydam Ithildin buton çizimi (hem WM_DRAWITEM hem de animasyon sırasındaki önizleme için)
-static void DrawMoriaButtonSurface(HDC dstDC, int xInMain, int yInMain, int bw, int bh,
-                                   const std::wstring& text, HFONT font, COLORREF txtCol,
-                                   float hoverBlend, bool isSelected, bool isSettingsBtn) {
-    RECT rc = { 0, 0, bw, bh };
-
-    // 1. Arka plandaki Moria kaya dokusunu ve Fëanor yıldızı / ağaç ışımasını kopyala ve hafif koyulaştır
-    if (g_artCacheDC && xInMain >= 0 && yInMain >= 0 && xInMain + bw <= g_artCacheW && yInMain + bh <= g_artCacheH) {
-        BitBlt(dstDC, 0, 0, bw, bh, g_artCacheDC, xInMain, yInMain, SRCCOPY);
-        HDC tintDC = CreateCompatibleDC(dstDC);
-        HBITMAP tintBmp = CreateCompatibleBitmap(dstDC, 1, 1);
-        HGDIOBJ oldTint = SelectObject(tintDC, tintBmp);
-        COLORREF tintCol = LerpColor(RGB(8, 14, 20), RGB(20, 42, 62), hoverBlend);
-        SetPixel(tintDC, 0, 0, tintCol);
-        BLENDFUNCTION bf = { AC_SRC_OVER, 0, (BYTE)(170 - (int)(hoverBlend * 35.0f)), 0 };
-        GdiAlphaBlend(dstDC, 0, 0, bw, bh, tintDC, 0, 0, 1, 1, bf);
-        SelectObject(tintDC, oldTint);
-        DeleteObject(tintBmp);
-        DeleteDC(tintDC);
-    } else {
-        COLORREF bgCol = LerpColor(COLOR_BTN_BG, COLOR_HOVER_BG, hoverBlend);
-        BrushScope hb(dstDC, bgCol);
-        FillRect(dstDC, &rc, hb.br);
+static void CycleFocus(bool reverse) {
+    int order[10];
+    int n = 0;
+    if (!isTimerActive) {
+        order[n++] = CTRL_INPUT;
+        for (int i = 0; i < 5; i++) order[n++] = CTRL_CHIP0 + i;
     }
+    order[n++] = CTRL_ACTION;
+    order[n++] = CTRL_SETTINGS;
+    if (showSettings && DrawerProgress() > 0.65f) {
+        order[n++] = CTRL_LANG;
+        order[n++] = CTRL_STARTUP;
+    }
+    int idx = -1;
+    for (int i = 0; i < n; i++) {
+        if (order[i] == g_focusedCtrl) { idx = i; break; }
+    }
+    if (idx < 0) idx = reverse ? (n - 1) : 0;
+    else idx = (idx + (reverse ? n - 1 : 1)) % n;
 
-    SetBkMode(dstDC, TRANSPARENT);
-    HGDIOBJ oldFont = SelectObject(dstDC, font);
-    SetTextColor(dstDC, txtCol);
+    g_focusedCtrl = order[idx];
+    g_showFocusRing = true;
+    if (g_focusedCtrl == CTRL_INPUT && !isTimerActive) {
+        SetFocus(hInput);
+        SendMessageW(hInput, EM_SETSEL, 0, -1);
+    } else {
+        SetFocus(hMain);
+    }
+    Refresh();
+}
 
-    if (isSettingsBtn) {
-        RECT calc = rc;
-        DrawTextW(dstDC, text.c_str(), -1, &calc, DT_SINGLELINE | DT_CALCRECT);
-        int tw = calc.right - calc.left;
-        int total = tw + PX(14);
-        int left = rc.left + ((rc.right - rc.left) - total) / 2;
-        RECT rt = rc; rt.left = left; rt.right = left + tw;
-        DrawTextW(dstDC, text.c_str(), -1, &rt, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
-        int tx = left + tw + PX(9), ty = (rc.top + rc.bottom) / 2, a = PX(4);
-        POINT tri[3];
-        if (showSettings) {
-            tri[0] = Pt((float)(tx - a), (float)(ty + a / 2));
-            tri[1] = Pt((float)(tx + a), (float)(ty + a / 2));
-            tri[2] = Pt((float)tx, (float)(ty - a / 2 - 1));
+static void ExecuteControlAction(HWND hwnd, int ctrlId) {
+    KillTimer(hwnd, ID_AUTOHIDE);
+
+    if (ctrlId == CTRL_ACTION) {
+        if (!isTimerActive) {
+            bool mellon = false;
+            int m = ReadMinutesFromEdit(&mellon);
+            if (mellon) {
+                StopMellon();
+            } else {
+                StartProtocol(m);
+                SetTimer(hwnd, ID_AUTOHIDE, 1800, NULL);
+            }
         } else {
-            tri[0] = Pt((float)(tx - a), (float)(ty - a / 2));
-            tri[1] = Pt((float)(tx + a), (float)(ty - a / 2));
-            tri[2] = Pt((float)tx, (float)(ty + a / 2 + 1));
+            CancelProtocol();
         }
-        BrushScope tb(dstDC, txtCol);
-        HGDIOBJ op = SelectObject(dstDC, GetStockObject(NULL_PEN));
-        Polygon(dstDC, tri, 3);
-        SelectObject(dstDC, op);
-    } else if (text.find(L'\n') != std::wstring::npos) {
-        RECT calc = rc;
-        DrawTextW(dstDC, text.c_str(), -1, &calc, DT_CENTER | DT_WORDBREAK | DT_CALCRECT);
-        int th = calc.bottom - calc.top;
-        RECT rd = rc; rd.top += (bh - th) / 2;
-        DrawTextW(dstDC, text.c_str(), -1, &rd, DT_CENTER | DT_WORDBREAK);
-    } else {
-        DrawTextW(dstDC, text.c_str(), -1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    } else if (ctrlId >= CTRL_CHIP0 && ctrlId <= CTRL_CHIP4) {
+        if (!isTimerActive) {
+            SetWindowTextW(hInput, std::to_wstring(PRESETS[ctrlId - CTRL_CHIP0]).c_str());
+            g_focusedCtrl = CTRL_INPUT;
+            SetFocus(hInput);
+            SendMessageW(hInput, EM_SETSEL, 0, -1);
+        }
+    } else if (ctrlId == CTRL_SETTINGS) {
+        showSettings = !showSettings;
+        expandFromH = currentBaseH;
+        expandToH = (float)(showSettings ? H_EXP : H_COL);
+        expandStartMs = NowMs();
+        isExpandingAnim = true;
+        if (!showSettings && (g_focusedCtrl == CTRL_LANG || g_focusedCtrl == CTRL_STARTUP)) {
+            g_focusedCtrl = CTRL_SETTINGS;
+        }
+    } else if (ctrlId == CTRL_LANG) {
+        isEnglish = !isEnglish;
+        SaveSettings();
+        UpdateStatusText();
+        UpdateTray();
+    } else if (ctrlId == CTRL_STARTUP) {
+        ToggleStartupStatus();
     }
+    Refresh();
+}
 
-    // Cüce/Elf pahlı Ithildin çerçevesi ve köşe mücevher vurguları
-    COLORREF border = isSelected ? txtCol : LerpColor(COLOR_MUTED, txtCol, hoverBlend);
-    {
-        PenScope pen(dstDC, 1, border);
-        SelectObject(dstDC, GetStockObject(NULL_BRUSH));
-        Rectangle(dstDC, 0, 0, bw, bh);
+// Yerel EDIT kontrolü için temiz klavye & tekerlek alt-sınıfı
+static LRESULT CALLBACK InputSubclassProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR) {
+    switch (m) {
+        case WM_KEYDOWN: {
+            KillTimer(hMain, ID_AUTOHIDE);
+            if (w == VK_ESCAPE) {
+                StartHideFlyout();
+                return 0;
+            }
+            if (w == VK_TAB) {
+                CycleFocus(GetKeyState(VK_SHIFT) < 0);
+                return 0;
+            }
+            if (w == VK_RETURN) {
+                if (!isTimerActive) {
+                    MoriaUI::TriggerRipple(g_btnAnim[CTRL_ACTION], 0.5f, 0.5f);
+                    ExecuteControlAction(hMain, CTRL_ACTION);
+                }
+                return 0;
+            }
+            if (w == VK_UP) {
+                StepMinutes((GetKeyState(VK_SHIFT) < 0) ? 5 : 1);
+                return 0;
+            }
+            if (w == VK_DOWN) {
+                StepMinutes((GetKeyState(VK_SHIFT) < 0) ? -5 : -1);
+                return 0;
+            }
+            break;
+        }
+        case WM_CHAR:
+            // Enter/Esc/Tab bip sesini engelle
+            if (w == VK_RETURN || w == VK_ESCAPE || w == VK_TAB) return 0;
+            break;
+        case WM_MOUSEWHEEL:
+            SendMessageW(hMain, WM_MOUSEWHEEL, w, l);
+            return 0;
     }
-    if (hoverBlend > 0.05f || isSelected) {
-        COLORREF innerGlow = LerpColor(RGB(25, 45, 65), RGB(80, 165, 210), isSelected ? 0.8f : hoverBlend);
-        PenScope penIn(dstDC, 1, innerGlow);
-        SelectObject(dstDC, GetStockObject(NULL_BRUSH));
-        Rectangle(dstDC, 1, 1, bw - 1, bh - 1);
-    }
-
-    SelectObject(dstDC, oldFont);
+    return DefSubclassProc(h, m, w, l);
 }
 
 // =====================================================================
@@ -925,7 +1364,7 @@ static void DrawMoriaButtonSurface(HDC dstDC, int xInMain, int yInMain, int bw, 
 // =====================================================================
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     static HBRUSH hChromaBrush = CreateSolidBrush(COLOR_CHROMA);
-    static HBRUSH hInputBrush = CreateSolidBrush(COLOR_BTN_BG);
+    static HBRUSH hInputBrush = CreateSolidBrush(COLOR_INPUT_BG);
 
     if (g_msgTaskbarCreated && msg == g_msgTaskbarCreated) {   // Explorer yeniden başladı
         nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
@@ -936,28 +1375,20 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_CREATE: {
             hMain = hwnd;
+            InitShutdownWorker();
+            InitVSyncPacer();
             AddFontResourceExW(fontPath.c_str(), FR_PRIVATE, 0);
             haveRingbearer = FontAvailable(L"Ringbearer");
             LoadSettings();
 
             SetWindowLongW(hwnd, GWL_EXSTYLE, GetWindowLongW(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED);
-            SetOpacityLayered(hwnd);
+            ApplyLayeredAlpha(hwnd);
 
-            hInput = CreateWindowExW(0, L"EDIT", std::to_wstring(lastMinutes).c_str(), WS_VISIBLE | WS_CHILD | ES_CENTER | ES_AUTOHSCROLL,
+            hInput = CreateWindowExW(0, L"EDIT", std::to_wstring(lastMinutes).c_str(),
+                                     WS_VISIBLE | WS_CHILD | ES_CENTER | ES_AUTOHSCROLL,
                                      0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)ID_INPUT, NULL, NULL);
             SendMessageW(hInput, EM_SETLIMITTEXT, 12, 0);
-            hBtnAction = CreateWindowExW(0, L"BUTTON", L"", WS_VISIBLE | WS_CHILD | BS_OWNERDRAW | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)ID_BTN_ACTION, NULL, NULL);
-            hBtnSettings = CreateWindowExW(0, L"BUTTON", L"", WS_VISIBLE | WS_CHILD | BS_OWNERDRAW | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)ID_BTN_SETTINGS, NULL, NULL);
-            hBtnLang = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | BS_OWNERDRAW | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)ID_BTN_LANG, NULL, NULL);
-            hBtnStartup = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | BS_OWNERDRAW | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)ID_BTN_STARTUP, NULL, NULL);
-            for (int i = 0; i < 5; i++) {
-                hChip[i] = CreateWindowExW(0, L"BUTTON", L"", WS_VISIBLE | WS_CHILD | BS_OWNERDRAW | WS_CLIPSIBLINGS, 0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)(ID_CHIP0 + i), NULL, NULL);
-                SetWindowSubclass(hChip[i], BtnNoFlickerProc, 0, 0);
-            }
-            SetWindowSubclass(hBtnAction, BtnNoFlickerProc, 0, 0);
-            SetWindowSubclass(hBtnSettings, BtnNoFlickerProc, 0, 0);
-            SetWindowSubclass(hBtnLang, BtnNoFlickerProc, 0, 0);
-            SetWindowSubclass(hBtnStartup, BtnNoFlickerProc, 0, 0);
+            SetWindowSubclass(hInput, InputSubclassProc, 0, 0);
 
             int sm = GetSystemMetrics(SM_CXSMICON);
             if (sm < 16) sm = 16;
@@ -970,7 +1401,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             nid.hIcon = hIconIdle;
 
             UpdateLayout(hwnd, false);
-            UpdateButtonTexts();
 
             // Statik kapı mimarisi önbelleğini başlangıçta ısıt (ilk açılışta 0 gecikme)
             {
@@ -981,14 +1411,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
             if (LoadPending()) {
                 isTimerActive = true;
+                g_activeBlend = 1.0f;
                 currentStatus = 1;
                 warnedOneMinute = (remainingSeconds <= 60);
-                RunShutdown(L"-a");
-                RunShutdown(L"-s -t " + std::to_wstring(remainingSeconds));
+                EnqueueShutdown(L"-a");
+                EnqueueShutdown(L"-s -t " + std::to_wstring(remainingSeconds));
                 SendMessageW(hInput, EM_SETREADONLY, TRUE, 0);
                 SetTimer(hwnd, ID_TIMER, 500, NULL);
             }
-            UpdateStatusText();
+            UpdateStatusText(false);
             wcsncpy(nid.szTip, (isTimerActive ? (Tr(S_TIPLEFT) + FormatShort(remainingSeconds)) : Tr(S_TIPREADY)).c_str(), 127);
             nid.hIcon = isTimerActive ? hIconActive : hIconIdle;
             Shell_NotifyIconW(NIM_ADD, &nid);
@@ -998,28 +1429,305 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_ERASEBKGND:
             return 1;
 
+        case WM_DISPLAYCHANGE: {
+            HDC hs = GetDC(NULL);
+            dpiScale = GetDeviceCaps(hs, LOGPIXELSX) / 96.0f;
+            ReleaseDC(NULL, hs);
+            if (dpiScale < 1.0f) dpiScale = 1.0f;
+            FreeArtCache();
+            FreeBackBuffer();
+            FreeClipCache();
+            FreeTitleClipCache();
+            UpdateLayout(hwnd, flyoutVisible);
+            if (flyoutVisible) {
+                InterlockedExchange(&g_targetHz, (LONG)(GetExactMonitorHz() + 0.5));
+            }
+            break;
+        }
+
         case WM_ACTIVATE: {
-            if (LOWORD(wp) == WA_INACTIVE && flyoutVisible && !isDraggingOpacity) HideFlyout();
+            if (LOWORD(wp) == WA_INACTIVE && flyoutVisible && !isDraggingOpacity) {
+                lastDeactivateTick = GetTickCount64();
+                StartHideFlyout();
+            }
             break;
         }
 
         case WM_CLOSE:
-            HideFlyout();
+            StartHideFlyout();
             return 0;
 
         case WM_SHOWFLYOUT:
             ShowFlyout(false);
             return 0;
 
-        case WM_MOUSEWHEEL: {
-            if (flyoutVisible && !isTimerActive) {
-                int steps = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
-                bool mel = false;
-                int m = ReadMinutesFromEdit(&mel) + steps * 5;
-                if (m < 1) m = 1;
-                if (m > MAX_MINUTES) m = MAX_MINUTES;
-                SetWindowTextW(hInput, std::to_wstring(m).c_str());
+        case WM_SETCURSOR: {
+            if (LOWORD(lp) == HTCLIENT) {
+                POINT pt;
+                GetCursorPos(&pt);
+                ScreenToClient(hwnd, &pt);
+                int hit = HitTestControl(pt.x, pt.y);
+                if (hit != CTRL_NONE) {
+                    SetCursor(LoadCursor(NULL, IDC_HAND));
+                    return TRUE;
+                }
             }
+            return DefWindowProc(hwnd, msg, wp, lp);
+        }
+
+        case WM_KEYDOWN: {
+            KillTimer(hwnd, ID_AUTOHIDE);
+            if (wp == VK_ESCAPE) {
+                StartHideFlyout();
+                return 0;
+            }
+            if (wp == VK_TAB) {
+                CycleFocus(GetKeyState(VK_SHIFT) < 0);
+                return 0;
+            }
+            if (wp == VK_RETURN || wp == VK_SPACE) {
+                if (g_focusedCtrl >= CTRL_ACTION && g_focusedCtrl <= CTRL_CHIP4) {
+                    MoriaUI::TriggerRipple(g_btnAnim[g_focusedCtrl], 0.5f, 0.5f);
+                    ExecuteControlAction(hwnd, g_focusedCtrl);
+                    return 0;
+                }
+            }
+            break;
+        }
+
+        case WM_MOUSEWHEEL: {
+            if (!flyoutVisible || g_flyoutAnimMode == 2) return 0;
+            KillTimer(hwnd, ID_AUTOHIDE);
+            int steps = GET_WHEEL_DELTA_WPARAM(wp) / WHEEL_DELTA;
+            if (steps == 0) return 0;
+
+            // Fare opaklık kaydırıcısının üzerindeyse opaklığı ayarla
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(hwnd, &pt);
+            if (showSettings && DrawerProgress() > 0.65f &&
+                PtInRectF(GetCtrlRect(CTRL_SLIDER), (float)pt.x, (float)pt.y)) {
+                opacityVal = ClampI(opacityVal + steps * 5, 30, 100);
+                ApplyLayeredAlpha(hwnd);
+                SaveSettings();
+                Refresh();
+                return 0;
+            }
+
+            if (!isTimerActive) {
+                StepMinutes(steps * 5);
+            }
+            return 0;
+        }
+
+        case WM_LBUTTONDOWN: {
+            if (g_flyoutAnimMode == 2) break;
+            KillTimer(hwnd, ID_AUTOHIDE);
+            g_showFocusRing = false;
+            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            int hit = HitTestControl(x, y);
+
+            if (hit == CTRL_SLIDER) {
+                isDraggingOpacity = true;
+                SetCapture(hwnd);
+                SetFocus(hwnd);
+                float p = MoriaUI::ClampF((x - PXF(82.0f)) / PXF(196.0f), 0.0f, 1.0f);
+                int v = 30 + (int)(p * 70.0f + 0.5f);
+                if (v != opacityVal) {
+                    opacityVal = v;
+                    ApplyLayeredAlpha(hwnd);
+                }
+            } else if (hit >= CTRL_ACTION && hit <= CTRL_CHIP4) {
+                g_pressedCtrl = hit;
+                g_focusedCtrl = hit;
+                SetCapture(hwnd);
+                SetFocus(hwnd);
+            } else {
+                g_focusedCtrl = CTRL_NONE;
+                SetFocus(hwnd);
+            }
+            Refresh();
+            break;
+        }
+
+        case WM_MOUSEMOVE: {
+            if (!g_mouseTracked) {
+                TRACKMOUSEEVENT tme = {};
+                tme.cbSize = sizeof(tme);
+                tme.dwFlags = TME_LEAVE;
+                tme.hwndTrack = hwnd;
+                TrackMouseEvent(&tme);
+                g_mouseTracked = true;
+            }
+
+            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            if (isDraggingOpacity) {
+                float p = MoriaUI::ClampF((x - PXF(82.0f)) / PXF(196.0f), 0.0f, 1.0f);
+                int v = 30 + (int)(p * 70.0f + 0.5f);
+                if (v != opacityVal) {
+                    opacityVal = v;
+                    ApplyLayeredAlpha(hwnd);
+                }
+            } else {
+                g_hoverCtrl = HitTestControl(x, y);
+            }
+            break;
+        }
+
+        case WM_MOUSELEAVE: {
+            g_mouseTracked = false;
+            g_hoverCtrl = CTRL_NONE;
+            break;
+        }
+
+        case WM_LBUTTONUP: {
+            int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
+            if (isDraggingOpacity) {
+                isDraggingOpacity = false;
+                ReleaseCapture();
+                SaveSettings();
+            } else if (g_pressedCtrl != CTRL_NONE) {
+                int clicked = g_pressedCtrl;
+                g_pressedCtrl = CTRL_NONE;
+                ReleaseCapture();
+                if (HitTestControl(x, y) == clicked) {
+                    RectF r = GetCtrlRect(clicked);
+                    float rx = (r.w > 1.0f) ? ((x - r.x) / r.w) : 0.5f;
+                    float ry = (r.h > 1.0f) ? ((y - r.y) / r.h) : 0.5f;
+                    MoriaUI::TriggerRipple(g_btnAnim[clicked], rx, ry);
+                    ExecuteControlAction(hwnd, clicked);
+                }
+            }
+            break;
+        }
+
+        case WM_CAPTURECHANGED:
+            isDraggingOpacity = false;
+            g_pressedCtrl = CTRL_NONE;
+            break;
+
+        case WM_VSYNC_TICK: {
+            InterlockedExchange(&g_framePending, 0);
+            if (!flyoutVisible) return 0;
+
+            double now = NowMs();
+            float dt = (float)((now - g_lastFrameMs) * 0.001);
+            if (dt < 0.0005f) dt = 0.0005f;
+            if (dt > 0.05f)   dt = 0.05f;
+            g_lastFrameMs = now;
+
+            bool needPosUpdate = false;
+            int posX = animTx, posY = animTy;
+
+            // 1. Ayarlar açılış/kapanış yüksekliği (DWM SetWindowRgn çağrısı olmadan)
+            if (isExpandingAnim) {
+                double t = (now - expandStartMs) / 210.0;
+                if (t >= 1.0) {
+                    t = 1.0;
+                    isExpandingAnim = false;
+                    currentBaseH = expandToH;
+                } else {
+                    float u = 1.0f - (float)t;
+                    float e = 1.0f - u * u * u;
+                    currentBaseH = expandFromH + (expandToH - expandFromH) * e;
+                }
+                int wpx = PX((float)W_BASE), curDoorH = PX(currentBaseH);
+                Placement pl = ComputePlacement(wpx, curDoorH);
+                animTx = pl.x; animTy = pl.y;
+                posX = pl.x; posY = pl.y;
+                needPosUpdate = true;
+            }
+
+            // 2. Birleşik Flyout Açılış / Kapanış Animasyonu (Native Hz kilitli)
+            if (g_flyoutAnimMode == 1) {
+                double t = (now - g_flyoutAnimStartMs) / 170.0;
+                if (t >= 1.0) {
+                    t = 1.0;
+                    g_flyoutAnimMode = 0;
+                }
+                float e = 1.0f - powf(1.0f - (float)t, 3.0f);
+                g_flyoutAlpha = g_flyoutAnimFromA + (1.0f - g_flyoutAnimFromA) * e;
+                ApplyLayeredAlpha(hwnd);
+                posX = animTx + (int)((1.0f - g_flyoutAlpha) * animOffX);
+                posY = animTy + (int)((1.0f - g_flyoutAlpha) * animOffY);
+                needPosUpdate = true;
+            } else if (g_flyoutAnimMode == 2) {
+                double t = (now - g_flyoutAnimStartMs) / 115.0;
+                if (t >= 1.0) {
+                    HideFlyoutImmediate();
+                    return 0;
+                }
+                float e = (float)t * (float)t;
+                g_flyoutAlpha = g_flyoutAnimFromA * (1.0f - e);
+                ApplyLayeredAlpha(hwnd);
+                posX = animTx + (int)((1.0f - g_flyoutAlpha) * animOffX * 0.65f);
+                posY = animTy + (int)((1.0f - g_flyoutAlpha) * animOffY * 0.65f);
+                needPosUpdate = true;
+            }
+
+            if (needPosUpdate) {
+                SetWindowPos(hwnd, NULL, posX, posY, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+
+            // 3. Fare Konumu (başka pencere üstteyse yanlış hover önleme) & Delta-Time Animasyonlar
+            if (!isDraggingOpacity) {
+                POINT screenPt;
+                GetCursorPos(&screenPt);
+                HWND hUnder = WindowFromPoint(screenPt);
+                if (hUnder == hwnd || hUnder == hInput) {
+                    POINT pt = screenPt;
+                    ScreenToClient(hwnd, &pt);
+                    g_hoverCtrl = HitTestControl(pt.x, pt.y);
+                } else {
+                    g_hoverCtrl = CTRL_NONE;
+                }
+            }
+
+            for (int cid = CTRL_ACTION; cid <= CTRL_CHIP4; cid++) {
+                bool isDisabled = (cid >= CTRL_CHIP0 && cid <= CTRL_CHIP4 && isTimerActive);
+                bool hov = (!isDisabled && !isDraggingOpacity && g_hoverCtrl == cid &&
+                            (g_pressedCtrl == CTRL_NONE || g_pressedCtrl == cid));
+                bool prs = (!isDisabled && g_pressedCtrl == cid && g_hoverCtrl == cid);
+                MoriaUI::UpdateButtonAnim(g_btnAnim[cid], hov, prs, dt);
+            }
+
+            g_activeBlend      = MoriaUI::SmoothExp(g_activeBlend, isTimerActive ? 1.0f : 0.0f, 9.0f, dt);
+            g_chevronAngle     = MoriaUI::SmoothExp(g_chevronAngle, showSettings ? 180.0f : 0.0f, 13.0f, dt);
+            g_langBlend        = MoriaUI::SmoothExp(g_langBlend, isEnglish ? 1.0f : 0.0f, 16.0f, dt);
+            g_startupBlend     = MoriaUI::SmoothExp(g_startupBlend, isStartupEnabled ? 1.0f : 0.0f, 16.0f, dt);
+            g_inputFocusBlend  = MoriaUI::SmoothExp(g_inputFocusBlend, (g_inputHasFocus && !isTimerActive) ? 1.0f : 0.0f, 13.0f, dt);
+            g_sliderHoverBlend = MoriaUI::SmoothExp(g_sliderHoverBlend, (g_hoverCtrl == CTRL_SLIDER || isDraggingOpacity) ? 1.0f : 0.0f, 14.0f, dt);
+            g_statusFade       = MoriaUI::SmoothExp(g_statusFade, 1.0f, 10.0f, dt);
+
+            // Hazır süre kayan seçim halosu (spring-glide)
+            {
+                bool mel = false, valid = false;
+                int curMin = isTimerActive ? lastMinutes : ReadMinutesFromEdit(&mel, &valid);
+                int selIdx = -1;
+                if (!mel && (isTimerActive || valid)) {
+                    for (int i = 0; i < 5; i++) {
+                        if (PRESETS[i] == curMin) { selIdx = i; break; }
+                    }
+                }
+                if (selIdx >= 0) {
+                    float targetX = 72.0f + selIdx * 44.0f;
+                    if (!g_chipSelInit) { g_chipSelX = targetX; g_chipSelInit = true; }
+                    else g_chipSelX = MoriaUI::SmoothExp(g_chipSelX, targetX, 17.0f, dt);
+                    g_chipSelAlpha = MoriaUI::SmoothExp(g_chipSelAlpha, 1.0f, 14.0f, dt);
+                } else {
+                    g_chipSelAlpha = MoriaUI::SmoothExp(g_chipSelAlpha, 0.0f, 14.0f, dt);
+                }
+            }
+
+            // İlerleme çubuğu yumuşak interpolasyonu
+            float targetProg = 0.0f;
+            if (isTimerActive && totalSeconds > 0) {
+                targetProg = MoriaUI::ClampF(1.0f - (float)remainingSeconds / (float)totalSeconds, 0.0f, 1.0f);
+            }
+            g_displayProgress = MoriaUI::SmoothExp(g_displayProgress, targetProg, 8.0f, dt);
+
+            InvalidateRect(hwnd, NULL, FALSE);
+            UpdateWindow(hwnd);
             return 0;
         }
 
@@ -1029,7 +1737,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (left > 0) {
                     if (left != remainingSeconds) {
                         remainingSeconds = left;
-                        UpdateStatusText();
+                        UpdateStatusText(false);
                         UpdateTray();
                         if (remainingSeconds <= 60 && !warnedOneMinute) {
                             warnedOneMinute = true;
@@ -1048,121 +1756,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     Refresh();
                 }
             }
-            else if (wp == ID_HOVER_TIMER) {
-                if (!flyoutVisible) break;
-                double now = NowMs();
-
-                // 1. Ayarlar açılış/kapanış animasyonu (DWM SetWindowRgn çağrısı olmadan, tam monitör Hz hızında!)
-                if (isExpandingAnim) {
-                    double t = (now - expandStartMs) / 190.0;
-                    if (t >= 1.0) {
-                        t = 1.0;
-                        isExpandingAnim = false;
-                        currentBaseH = expandToH;
-                        int wpx = PX((float)W_BASE), curDoorH = PX(currentBaseH);
-                        Placement pl = ComputePlacement(wpx, curDoorH);
-                        animTx = pl.x; animTy = pl.y;
-                        SetWindowPos(hwnd, NULL, pl.x, pl.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                        if (showSettings) {
-                            ShowWindow(hBtnLang, SW_SHOW);
-                            ShowWindow(hBtnStartup, SW_SHOW);
-                            InvalidateRect(hBtnLang, NULL, FALSE);
-                            InvalidateRect(hBtnStartup, NULL, FALSE);
-                        }
-                    } else {
-                        // Smootherstep / cubic ease-out
-                        float u = 1.0f - (float)t;
-                        float e = 1.0f - u * u * u;
-                        currentBaseH = expandFromH + (expandToH - expandFromH) * e;
-                        int wpx = PX((float)W_BASE), curDoorH = PX(currentBaseH);
-                        Placement pl = ComputePlacement(wpx, curDoorH);
-                        animTx = pl.x; animTy = pl.y;
-                        SetWindowPos(hwnd, NULL, pl.x, pl.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-                    }
-                }
-
-                // 2. Buton yumuşak hover geçişi
-                POINT pt; GetCursorPos(&pt); ScreenToClient(hwnd, &pt);
-                HWND hHover = ChildWindowFromPointEx(hwnd, pt, CWP_SKIPINVISIBLE);
-                int id = (hHover && hHover != hwnd) ? GetDlgCtrlID(hHover) : 0;
-                currentHoverId = id;
-
-                const int allIds[9] = {
-                    ID_BTN_ACTION, ID_BTN_SETTINGS, ID_BTN_LANG, ID_BTN_STARTUP,
-                    ID_CHIP0, ID_CHIP0 + 1, ID_CHIP0 + 2, ID_CHIP0 + 3, ID_CHIP0 + 4
-                };
-                for (int i = 0; i < 9; i++) {
-                    int cid = allIds[i];
-                    int slot = HoverSlot(cid);
-                    if (slot < 0) continue;
-                    float target = (cid == currentHoverId) ? 1.0f : 0.0f;
-                    float diff = target - btnHoverBlend[slot];
-                    if (fabsf(diff) > 0.005f) {
-                        btnHoverBlend[slot] += diff * 0.25f;
-                        if (fabsf(target - btnHoverBlend[slot]) < 0.01f) btnHoverBlend[slot] = target;
-                        HWND hc = GetDlgItem(hwnd, cid);
-                        if (hc && IsWindowVisible(hc)) InvalidateRect(hc, NULL, FALSE);
-                    }
-                }
-                InvalidateRect(hwnd, NULL, FALSE);
-                UpdateWindow(hwnd);                     // Monitör Hz hızında anında çizim
-            }
-            else if (wp == ID_ANIM_TIMER) {
-                double t = (NowMs() - animStartMs) / 180.0;
-                if (t >= 1.0) { t = 1.0; KillTimer(hwnd, ID_ANIM_TIMER); }
-                float e = 1.0f - powf(1.0f - (float)t, 3.0f);
-                SetLayeredWindowAttributes(hwnd, COLOR_CHROMA, (BYTE)(((255 * opacityVal) / 100) * e), LWA_ALPHA | LWA_COLORKEY);
-                SetWindowPos(hwnd, NULL, animTx + (int)((1.0f - e) * animOffX), animTy + (int)((1.0f - e) * animOffY),
-                             0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-            }
             else if (wp == ID_AUTOHIDE) {
                 KillTimer(hwnd, ID_AUTOHIDE);
-                HideFlyout();
+                StartHideFlyout();
             }
             break;
         }
-
-        case WM_LBUTTONDOWN: {
-            if (showSettings) {
-                int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
-                RECT rOp = { PX(70), PX((float)Y_OPSLIDER - 14), PX(290), PX((float)Y_OPSLIDER + 14) };
-                POINT pt = { x, y };
-                if (PtInRect(&rOp, pt)) {
-                    isDraggingOpacity = true;
-                    SetCapture(hwnd);
-                    SendMessageW(hwnd, WM_MOUSEMOVE, 0, lp);
-                }
-            }
-            break;
-        }
-
-        case WM_MOUSEMOVE: {
-            if (isDraggingOpacity) {
-                int x = GET_X_LPARAM(lp);
-                float p = (x - PX(80)) / (float)PX(200);
-                if (p < 0.0f) p = 0.0f;
-                if (p > 1.0f) p = 1.0f;
-                int v = 30 + (int)(p * 70.0f + 0.5f);
-                if (v != opacityVal) {
-                    opacityVal = v;
-                    SetOpacityLayered(hwnd);
-                }
-            }
-            break;
-        }
-
-        case WM_LBUTTONUP: {
-            if (isDraggingOpacity) {
-                isDraggingOpacity = false;
-                ReleaseCapture();
-                SaveSettings();
-            }
-            break;
-        }
-
-        case WM_CAPTURECHANGED:
-            isDraggingOpacity = false;
-            break;
 
         case WM_PAINT: {
             PAINTSTRUCT ps;
@@ -1172,20 +1771,30 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             RECT rcClient;
             GetClientRect(hwnd, &rcClient);
             int clientW = rcClient.right, clientH = rcClient.bottom;
-            HDC hdc = CreateCompatibleDC(hdcWindow);
-            HBITMAP hBmp = CreateCompatibleBitmap(hdcWindow, clientW, clientH);
-            HGDIOBJ oldBmp = SelectObject(hdc, hBmp);
+            if (clientW <= 0 || clientH <= 0) { EndPaint(hwnd, &ps); break; }
+
+            // Kalıcı arka tampon (her karede kernel bitmap tahsisi YOK!)
+            EnsureBackBuffer(hdcWindow, clientW, clientH);
+            HDC hdc = g_backDC;
             HGDIOBJ origFont = GetCurrentObject(hdc, OBJ_FONT);
 
-            // 0. Önce tüm arka tamponu DWM şeffaf anahtar rengiyle (COLOR_CHROMA) doldur
-            FillRect(hdc, &rcClient, hChromaBrush);
-
-            // Bellek DC üzerinde aktif kapı yüksekliğine (currentBaseH) göre kemer kırpması uygula
+            // 0. DWM şeffaf anahtar rengiyle yalnızca aktif/kirli yüksekliği temizle (200Hz/360Hz hız kazancı)
+            static int s_prevDoorH = 0;
             int curDoorH = PX(currentBaseH);
-            HRGN hDoorClip = CreateDoorClipRgn(clientW, curDoorH);
+            if (curDoorH > clientH) curDoorH = clientH;
+            int dirtyH = (curDoorH > s_prevDoorH) ? curDoorH : s_prevDoorH;
+            if (dirtyH > clientH) dirtyH = clientH;
+            if (s_prevDoorH == 0) dirtyH = clientH; // ilk karede tüm tamponu temizle
+            s_prevDoorH = curDoorH;
+
+            RECT rcDirty = { 0, 0, clientW, dirtyH };
+            FillRect(hdc, &rcDirty, hChromaBrush);
+
+            // Önbellekli kemer kırpma bölgesi
+            HRGN hDoorClip = EnsureDoorClip(clientW, curDoorH);
             SelectClipRgn(hdc, hDoorClip);
 
-            // 1. Önbellekli statik film kapısı mimarisini 0.03ms'de kopyala
+            // 1. Önbellekli statik film kapısı mimarisini 0.03ms'de kopyala (DOKUNULMADI)
             int maxCacheH = PX((float)H_EXP);
             EnsureArtCache(hdcWindow, clientW, maxCacheH, s);
             BitBlt(hdc, 0, 0, clientW, curDoorH, g_artCacheDC, 0, 0, SRCCOPY);
@@ -1218,58 +1827,61 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             float yBottom = (baseH - 4.0f) * s;
             float cxF = (W_BASE * 0.5f) * s;
 
-            // 2. Dış taş kemer silüeti ve alt eşik Ithildin çizgisi
-            auto DrawOuterRim = [&](float inset, int pw, COLORREF col) {
-                PenScope p(hdc, pw, col);
-                float ax1 = x1 + inset, ax2 = x2 - inset, aTop = yArcTop + inset, aBot = yBottom - inset;
-                float aw = ax2 - ax1, aMid = aTop + aw / 2;
-                MoveToEx(hdc, (int)ax1, (int)aBot, NULL); LineTo(hdc, (int)ax1, (int)aMid);
-                MoveToEx(hdc, (int)ax2, (int)aBot, NULL); LineTo(hdc, (int)ax2, (int)aMid);
-                MoveToEx(hdc, (int)ax1, (int)aBot, NULL); LineTo(hdc, (int)ax2, (int)aBot);
-                Arc(hdc, (int)ax1, (int)aTop, (int)ax2, (int)(aTop + aw), (int)ax2, (int)aMid, (int)ax1, (int)aMid);
-            };
-            DrawOuterRim(0, (int)(8 * s), auraGlow);
-            DrawOuterRim(0, (int)(4 * s), outerGlow);
-            DrawOuterRim(0, (int)(2 * s), midGlow);
-            DrawOuterRim(0, 1, coreGlow);
-
-            // Alt sütun kaideleri ve eşik çizgisi (currentBaseH ile birlikte pürüzsüzce kayar)
+            // 2. ANA MORİA KAPISI DIŞ ÇERÇEVE IŞIMASI (GDI+ ile 200Hz/360Hz'de 0.08ms, pürüzsüz anti-aliased!)
             {
-                PenScope pMid(hdc, (int)(3 * s), midGlow);
-                MoveToEx(hdc, PX(30), (int)(yBottom - 3.0f * s), NULL);
-                LineTo(hdc, PX(W_BASE - 30), (int)(yBottom - 3.0f * s));
-                PenScope pCore(hdc, 1, crispGlow);
-                MoveToEx(hdc, PX(30), (int)(yBottom - 3.0f * s), NULL);
-                LineTo(hdc, PX(W_BASE - 30), (int)(yBottom - 3.0f * s));
+                Gdiplus::Graphics gRim(hdc);
+                gRim.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                float aw = x2 - x1;
+                float aMid = yArcTop + aw * 0.5f;
+                Gdiplus::GraphicsPath rimP;
+                rimP.AddLine(x1, yBottom, x1, aMid);
+                rimP.AddArc(x1, yArcTop, aw, aw, 180.0f, 180.0f);
+                rimP.AddLine(x2, aMid, x2, yBottom);
+                rimP.CloseFigure();
+
+                auto drawRim = [&](float pw, COLORREF col) {
+                    Gdiplus::Pen pen(Gdiplus::Color(255, GetRValue(col), GetGValue(col), GetBValue(col)), pw);
+                    pen.SetLineJoin(Gdiplus::LineJoinRound);
+                    gRim.DrawPath(&pen, &rimP);
+                };
+                drawRim(8.0f * s, auraGlow);
+                drawRim(4.0f * s, outerGlow);
+                drawRim(2.0f * s, midGlow);
+                drawRim(1.0f,     coreGlow);
+
+                // Alt sütun kaideleri ve eşik çizgisi
+                Gdiplus::Pen pMid(Gdiplus::Color(255, GetRValue(midGlow), GetGValue(midGlow), GetBValue(midGlow)), 3.0f * s);
+                Gdiplus::Pen pCore(Gdiplus::Color(255, GetRValue(crispGlow), GetGValue(crispGlow), GetBValue(crispGlow)), 1.0f);
+                gRim.DrawLine(&pMid,  PXF(30.0f), yBottom - 3.0f * s, PXF((float)(W_BASE - 30)), yBottom - 3.0f * s);
+                gRim.DrawLine(&pCore, PXF(30.0f), yBottom - 3.0f * s, PXF((float)(W_BASE - 30)), yBottom - 3.0f * s);
             }
 
-            // 3. Saat yönünde kesintisiz dönen dış Tengwar rünleri (sol koridordan yukarı -> kemerden sağa -> sağ koridordan aşağı)
+            // Saat yönünde dönen Tengwar rünleri, 7 Yıldız, Alt Usta Mührü
             DrawFlowingInscriptionFastGDI(hdc, s, x1, x2, 176.0f * s, yBottom, timeMs, midGlow, coreGlow);
-
-            // 4. Durin'in Tacı etrafındaki 7 Yıldızın canlı parıltısı (filmdeki yay konumunda: starR = 108.0f)
             DrawSevenStarsFastGDI(hdc, s, cxF, 162.0f * s, timeMs, midGlow, crispGlow, 108.0f);
-
-            // 5. Alt eşik üzerindeki "C / J" usta mührü (kapı boyuyla birlikte hareket eder, butonlarla çakışmaz)
             DrawMakerMarkFastGDI(hdc, s, cxF, yBottom - 20.0f * s, midGlow, coreGlow);
 
-            // --- Başlık (kayan parıltı ile)
+            // --- Başlık (kayan parıltı ile — önbellekli kırpma bölgesiyle 240Hz/360Hz dostu)
             SelectObject(hdc, hFontTitle);
             RECT rTitle = { 0, PX((float)Y_TITLE), PX((float)W_BASE), PX((float)Y_TITLE + 40) };
             std::wstring titleStr = L"M.O.R.I.A.";
-            SIZE sz;
-            GetTextExtentPoint32W(hdc, titleStr.c_str(), (int)titleStr.length(), &sz);
-            int textX = (int)((PX((float)W_BASE) - sz.cx) / 2);
-            int textY = rTitle.top + ((rTitle.bottom - rTitle.top) - sz.cy) / 2;
+            if (!g_titleClipRgn || fabsf(g_titleClipS - s) > 0.001f) {
+                FreeTitleClipCache();
+                SIZE sz;
+                GetTextExtentPoint32W(hdc, titleStr.c_str(), (int)titleStr.length(), &sz);
+                g_titleTextX = (int)((PX((float)W_BASE) - sz.cx) / 2);
+                g_titleTextY = rTitle.top + ((rTitle.bottom - rTitle.top) - sz.cy) / 2;
+                BeginPath(hdc);
+                TextOutW(hdc, g_titleTextX, g_titleTextY, titleStr.c_str(), (int)titleStr.length());
+                EndPath(hdc);
+                g_titleClipRgn = PathToRegion(hdc);
+                g_titleClipS = s;
+            }
             SetTextColor(hdc, COLOR_ITHILDIN);
-            TextOutW(hdc, textX, textY, titleStr.c_str(), (int)titleStr.length());
+            TextOutW(hdc, g_titleTextX, g_titleTextY, titleStr.c_str(), (int)titleStr.length());
 
-            BeginPath(hdc);
-            TextOutW(hdc, textX, textY, titleStr.c_str(), (int)titleStr.length());
-            EndPath(hdc);
-            HRGN hClipTitle = PathToRegion(hdc);
-            if (hClipTitle) {
-                CombineRgn(hClipTitle, hClipTitle, hDoorClip, RGN_AND);
-                SelectClipRgn(hdc, hClipTitle);
+            if (g_titleClipRgn) {
+                SelectClipRgn(hdc, g_titleClipRgn);
                 double phase = fmod(timeMs, 3000.0) / 3000.0;
                 int sx = (int)(-60 * s + phase * 480 * s);
                 POINT pts[4] = {
@@ -1281,8 +1893,123 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 Polygon(hdc, pts, 4);
                 SelectObject(hdc, oldPen);
                 SelectClipRgn(hdc, hDoorClip);
-                DeleteObject(hClipTitle);
             }
+
+            // =================================================================
+            //  YENİ VEKTÖREL GDI+ ARAYÜZ KATMANI (Tek Geçişte Anti-Aliased)
+            // =================================================================
+            bool isMellonTyped = false, isNumValid = false;
+            int editMinutes = ReadMinutesFromEdit(&isMellonTyped, &isNumValid);
+            int selectedPresetIdx = -1;
+            {
+                int refMin = isTimerActive ? lastMinutes : editMinutes;
+                if (!isMellonTyped && (isTimerActive || isNumValid)) {
+                    for (int i = 0; i < 5; i++) {
+                        if (PRESETS[i] == refMin) { selectedPresetIdx = i; break; }
+                    }
+                }
+            }
+
+            float drawerP = DrawerProgress();
+            float drawerAlpha = MoriaUI::ClampF((drawerP - 0.12f) / 0.88f, 0.0f, 1.0f);
+            float drawerSlide = (1.0f - drawerAlpha) * (-8.0f * s);
+            float langRowX = 0, langRowY = 0, langRowW = 0, langRowH = 0;
+            float startRowX = 0, startRowY = 0, startRowW = 0, startRowH = 0;
+
+            {
+                Gdiplus::Graphics g(hdc);
+                g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHighQuality);
+
+                // A. İlerleme Çubuğu
+                bool urgent = (isTimerActive && remainingSeconds <= 60);
+                MoriaUI::DrawProgressBarGdip(g, PXF(86.0f), PXF(274.0f), PXF((float)Y_BAR), s,
+                                             g_displayProgress, isTimerActive, urgent, timeMs);
+
+                // B. Hazır Süre Rayı, Kayan Seçim Halosu ve 5 Mücevher Çip
+                MoriaUI::DrawPresetRail(g, PXF(68.0f), PXF((float)Y_CHIPS), PXF(224.0f), PXF(28.0f), s, isTimerActive);
+                MoriaUI::DrawSlidingChipIndicator(g, PXF(g_chipSelX), PXF((float)Y_CHIPS + 3.0f),
+                                                  PXF(40.0f), PXF(22.0f), s, g_chipSelAlpha, isTimerActive);
+                for (int i = 0; i < 5; i++) {
+                    int cid = CTRL_CHIP0 + i;
+                    RectF cr = GetCtrlRect(cid);
+                    MoriaUI::DrawPresetChipSurface(g, cr.x, cr.y, cr.w, cr.h, s,
+                                                   g_btnAnim[cid], (i == selectedPresetIdx),
+                                                   (g_showFocusRing && g_focusedCtrl == cid), isTimerActive);
+                }
+
+                // C. Dakika Giriş Madalyonu (Fëanor Yıldızı Üzerinde)
+                RectF ir = GetCtrlRect(CTRL_INPUT);
+                MoriaUI::DrawInputMedallion(g, ir.x, ir.y, ir.w, ir.h, s,
+                                            g_inputFocusBlend, (!isTimerActive && isMellonTyped),
+                                            isTimerActive, (float)pulse);
+
+                // D. Ana Aksiyon Elf Kalkanı Butonu
+                RectF ar = GetCtrlRect(CTRL_ACTION);
+                MoriaUI::DrawActionCrestButton(g, ar.x, ar.y, ar.w, ar.h, s,
+                                               g_btnAnim[CTRL_ACTION], g_activeBlend,
+                                               (g_showFocusRing && g_focusedCtrl == CTRL_ACTION), timeMs, (float)pulse);
+
+                // E. Ayarlar Kapsül Butonu + Dönen Ok + Kanat Çizgileri
+                RectF sr = GetCtrlRect(CTRL_SETTINGS);
+                MoriaUI::DrawSettingsPillButton(g, sr.x, sr.y, sr.w, sr.h, s,
+                                                g_btnAnim[CTRL_SETTINGS], g_chevronAngle,
+                                                (g_showFocusRing && g_focusedCtrl == CTRL_SETTINGS),
+                                                PXF(70.0f), PXF(290.0f));
+
+                // F. Ayarlar Çekmecesi (Kademeli Kayarak Belirme, Sıfır Hayalet Buton!)
+                if (drawerAlpha > 0.01f) {
+                    // Üst ince degrade ayırıcı
+                    Gdiplus::LinearGradientBrush sepBr(
+                        Gdiplus::PointF(PXF(76.0f), PXF((float)Y_SEP)),
+                        Gdiplus::PointF(PXF(284.0f), PXF((float)Y_SEP)),
+                        Gdiplus::Color(0, 95, 165, 210),
+                        Gdiplus::Color(0, 95, 165, 210)
+                    );
+                    Gdiplus::Color sepCols[3] = {
+                        Gdiplus::Color(0, 90, 165, 210),
+                        Gdiplus::Color(MoriaUI::ClampB(125.0f * drawerAlpha), 130, 215, 250),
+                        Gdiplus::Color(0, 90, 165, 210)
+                    };
+                    Gdiplus::REAL sepPos[3] = { 0.0f, 0.5f, 1.0f };
+                    sepBr.SetInterpolationColors(sepCols, sepPos, 3);
+                    Gdiplus::Pen sepPen(&sepBr, 1.0f * s);
+                    g.DrawLine(&sepPen, PXF(76.0f), PXF((float)Y_SEP), PXF(284.0f), PXF((float)Y_SEP));
+
+                    // Dil satırı + TR/EN bölünmüş rozeti
+                    float aLang = MoriaUI::ClampF(drawerAlpha * 1.25f, 0.0f, 1.0f);
+                    RectF lr = GetCtrlRect(CTRL_LANG, drawerSlide);
+                    MoriaUI::DrawSettingsRowBase(g, lr.x, lr.y, lr.w, lr.h, s,
+                                                 g_btnAnim[CTRL_LANG], (g_showFocusRing && g_focusedCtrl == CTRL_LANG),
+                                                 aLang, langRowX, langRowY, langRowW, langRowH);
+                    MoriaUI::DrawLangSegmentedBadge(g, langRowX, langRowY, langRowW, langRowH,
+                                                    s, g_langBlend, aLang);
+
+                    // Windows ile Başla satırı + Animasyonlu Toggle Switch
+                    float aStart = MoriaUI::ClampF((drawerAlpha - 0.10f) / 0.90f, 0.0f, 1.0f);
+                    if (aStart > 0.01f) {
+                        RectF str = GetCtrlRect(CTRL_STARTUP, drawerSlide * 1.15f);
+                        MoriaUI::DrawSettingsRowBase(g, str.x, str.y, str.w, str.h, s,
+                                                     g_btnAnim[CTRL_STARTUP], (g_showFocusRing && g_focusedCtrl == CTRL_STARTUP),
+                                                     aStart, startRowX, startRowY, startRowW, startRowH);
+                        MoriaUI::DrawStartupToggleSwitch(g, startRowX, startRowY, startRowW, startRowH,
+                                                         s, g_startupBlend, aStart);
+                    }
+
+                    // Opaklık Kaydırıcısı
+                    float aSlid = MoriaUI::ClampF((drawerAlpha - 0.18f) / 0.82f, 0.0f, 1.0f);
+                    if (aSlid > 0.01f) {
+                        float opNorm = (float)(opacityVal - 30) / 70.0f;
+                        MoriaUI::DrawOpacitySliderGdip(g, PXF(82.0f), PXF(278.0f),
+                                                       PXF((float)Y_OPSLIDER) + drawerSlide * 1.25f,
+                                                       s, opNorm, g_sliderHoverBlend, isDraggingOpacity, aSlid);
+                    }
+                }
+            }
+
+            // =================================================================
+            //  KESKİN CLEARTYPE METİN KATMANI (GDI)
+            // =================================================================
 
             // --- Alt başlık
             SetTextColor(hdc, RGB(135, 195, 228));
@@ -1293,16 +2020,30 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 DrawTextW(hdc, sub.c_str(), -1, &r, DT_CENTER | DT_SINGLELINE);
             }
 
-            // --- Büyük saat: boştayken seçilen süre, çalışırken kalan süre
+            // --- Büyük saat ("mellon" önizlemesi ve 100+ saat kompakt font desteği ile)
             {
-                bool mel = false;
-                int showSec = isTimerActive ? remainingSeconds : ReadMinutesFromEdit(&mel) * 60;
-                std::wstring tmStr = FormatHMS(showSec);
-                COLORREF tc = isTimerActive ? ((remainingSeconds <= 60) ? COLOR_RED : COLOR_ITHILDIN) : COLOR_TEXT;
-                SelectObject(hdc, hFontTime);
+                std::wstring tmStr;
+                bool useCompact = false;
+                COLORREF tc = COLOR_TEXT;
+
+                if (!isTimerActive && isMellonTyped) {
+                    tmStr = L"MELLON";
+                    tc = COLOR_ITHILDIN;
+                    useCompact = true;
+                } else {
+                    int showSec = isTimerActive ? remainingSeconds : editMinutes * 60;
+                    tmStr = FormatHMS(showSec);
+                    useCompact = (showSec >= 360000); // 100+ saatte taşmayı önle
+                    if (isTimerActive) {
+                        tc = (remainingSeconds <= 60) ? COLOR_RED : COLOR_ITHILDIN;
+                    }
+                }
+
+                SelectObject(hdc, useCompact ? hFontTimeCompact : hFontTime);
                 RECT r = { 0, PX((float)Y_TIME), PX((float)W_BASE), PX((float)Y_TIME + 52) };
-                if (isTimerActive) {
-                    SetTextColor(hdc, outerGlow);
+                if (isTimerActive || isMellonTyped) {
+                    COLORREF glowTxt = (isTimerActive && remainingSeconds <= 60) ? RGB(115, 32, 32) : outerGlow;
+                    SetTextColor(hdc, glowTxt);
                     RECT r1 = r; OffsetRect(&r1, -1, 0); DrawTextW(hdc, tmStr.c_str(), -1, &r1, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
                     RECT r2 = r; OffsetRect(&r2, 1, 0);  DrawTextW(hdc, tmStr.c_str(), -1, &r2, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
                 }
@@ -1310,222 +2051,171 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 DrawTextW(hdc, tmStr.c_str(), -1, &r, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
             }
 
-            // --- "Kapılar kapanıyor" ilerleme çubuğu
+            // --- Durum yazısı (değişimlerde yumuşak belirme)
             {
-                int bx1 = PX(84), bx2 = PX(276), by = PX((float)Y_BAR);
-                {
-                    PenScope p(hdc, (int)(3 * s), COLOR_BTN_BG);
-                    MoveToEx(hdc, bx1, by, NULL); LineTo(hdc, bx2, by);
-                }
-                {
-                    PenScope p(hdc, 1, COLOR_MUTED);
-                    MoveToEx(hdc, bx1, by + PX(3), NULL); LineTo(hdc, bx2, by + PX(3));
-                }
-                if (isTimerActive && totalSeconds > 0) {
-                    float prog = 1.0f - (float)remainingSeconds / (float)totalSeconds;
-                    if (prog < 0) prog = 0;
-                    if (prog > 1) prog = 1;
-                    int fx = bx1 + (int)((bx2 - bx1) * prog);
-                    {
-                        PenScope p(hdc, (int)(5 * s), outerGlow);
-                        MoveToEx(hdc, bx1, by, NULL); LineTo(hdc, fx, by);
-                    }
-                    {
-                        PenScope p(hdc, (int)(2 * s), coreGlow);
-                        MoveToEx(hdc, bx1, by, NULL); LineTo(hdc, fx, by);
-                    }
-                }
-            }
-
-            // --- Durum yazısı
-            if (currentStatus == 1 || currentStatus == 2) SetTextColor(hdc, COLOR_ITHILDIN);
-            else if (currentStatus == 3 || currentStatus == 4) SetTextColor(hdc, COLOR_RED);
-            else SetTextColor(hdc, COLOR_TEXT);
-            SelectObject(hdc, hFontMed);
-            {
+                COLORREF baseCol = COLOR_TEXT;
+                if (currentStatus == 1 || currentStatus == 2) baseCol = COLOR_ITHILDIN;
+                else if (currentStatus == 3 || currentStatus == 4) baseCol = COLOR_RED;
+                SetTextColor(hdc, MoriaUI::MixRGB(RGB(14, 22, 30), baseCol, g_statusFade));
+                SelectObject(hdc, hFontMed);
                 RECT r = { PX(58), PX((float)Y_STATUS), PX((float)W_BASE - 58), PX((float)Y_STATUS + 24) };
                 DrawTextW(hdc, statusText.c_str(), -1, &r, DT_CENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             }
 
-            // --- Dakika etiketi + Fëanor yıldızı üzerindeki giriş kutusunun mücevher çerçevesi
+            // --- Hazır Süre Çip Metinleri (15 / 30 / 45 / 60 / 90 dk)
+            SelectObject(hdc, hFontChip);
+            for (int i = 0; i < 5; i++) {
+                int cid = CTRL_CHIP0 + i;
+                RectF cr = GetCtrlRect(cid);
+                float yOff = isTimerActive ? 0.0f : (g_btnAnim[cid].press * 1.0f * s - g_btnAnim[cid].hover * 0.6f * s);
+                RECT r = { (LONG)cr.x, (LONG)(cr.y + yOff), (LONG)(cr.x + cr.w), (LONG)(cr.y + cr.h + yOff) };
+                bool sel = (i == selectedPresetIdx);
+                COLORREF tc = isTimerActive
+                    ? COLOR_MUTED
+                    : (sel ? RGB(230, 250, 255) : MoriaUI::MixRGB(COLOR_TEXT, COLOR_ITHILDIN, g_btnAnim[cid].hover));
+                SetTextColor(hdc, tc);
+                std::wstring txt = std::to_wstring(PRESETS[i]) + L" " + Tr(S_UNIT);
+                DrawTextW(hdc, txt.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+
+            // --- Dakika etiketi
             SetTextColor(hdc, RGB(145, 205, 235));
             SelectObject(hdc, hFontSmall);
             {
                 std::wstring lbl = Tr(S_MINLABEL);
                 RECT r = { PX(58), PX((float)Y_LABEL), PX((float)W_BASE - 58), PX((float)Y_LABEL + 18) };
                 DrawTextW(hdc, lbl.c_str(), -1, &r, DT_CENTER | DT_SINGLELINE);
-                PenScope p(hdc, 1, isTimerActive ? COLOR_MUTED : COLOR_ITHILDIN);
-                SelectObject(hdc, GetStockObject(NULL_BRUSH));
-                Rectangle(hdc, PX(143), PX((float)Y_EDIT - 1), PX(217), PX((float)Y_EDIT + 27));
             }
 
-            // --- Ayarlar bölümü (veya açılış/kapanış animasyonu sırasında pürüzsüz kırpılmış önizleme)
-            if (showSettings || currentBaseH > H_COL + 1.0f) {
-                {
-                    PenScope p(hdc, 1, COLOR_MUTED);
-                    MoveToEx(hdc, PX(100), PX((float)Y_SEP), NULL);
-                    LineTo(hdc, PX(260), PX((float)Y_SEP));
-                }
+            // --- Ana Aksiyon Butonu Metni (fiziksel basma kayması ile)
+            {
+                RectF ar = GetCtrlRect(CTRL_ACTION);
+                const auto& st = g_btnAnim[CTRL_ACTION];
+                float yOff = st.press * 1.4f * s - st.hover * 0.6f * s;
+                RECT r = { (LONG)(ar.x + 12.0f * s), (LONG)(ar.y + yOff), (LONG)(ar.x + ar.w - 12.0f * s), (LONG)(ar.y + ar.h + yOff) };
 
-                // Animasyon sürerken gerçek buton HWND'leri gizliyse, birebir aynı taş oyma yüzeyle çiz
-                if (!IsWindowVisible(hBtnLang)) {
-                    auto drawGhostBtn = [&](int yBase, const std::wstring& btxt) {
-                        int bx = PX(71), by = PX((float)yBase), bw = PX(218), bh = PX(28);
-                        HDC bDC = CreateCompatibleDC(hdc);
-                        HBITMAP bBmp = CreateCompatibleBitmap(hdcWindow, bw, bh);
-                        HGDIOBJ oldB = SelectObject(bDC, bBmp);
-                        DrawMoriaButtonSurface(bDC, bx, by, bw, bh, btxt, hFontSmall, COLOR_TEXT, 0.0f, false, false);
-                        BitBlt(hdc, bx, by, bw, bh, bDC, 0, 0, SRCCOPY);
-                        SelectObject(bDC, oldB);
-                        DeleteObject(bBmp);
-                        DeleteDC(bDC);
-                    };
-                    drawGhostBtn(Y_LANG, Tr(S_LANG));
-                    drawGhostBtn(Y_START, Tr(S_STARTUP) + OnOff(isStartupEnabled));
-                }
-
+                std::wstring actTxt = Tr(isTimerActive ? S_CANCEL : S_START);
+                COLORREF baseCol = MoriaUI::MixRGB(COLOR_ITHILDIN, COLOR_RED, g_activeBlend);
+                COLORREF txtCol = MoriaUI::MixRGB(baseCol, RGB(240, 252, 255), st.hover * 0.45f);
                 SelectObject(hdc, hFontSmall);
-                SetTextColor(hdc, COLOR_TEXT);
-                std::wstring opTxt = Tr(S_OPACITY) + PercentText(opacityVal);
-                RECT rOp = { PX(58), PX((float)Y_OPLBL), PX((float)W_BASE - 58), PX((float)Y_OPLBL + 20) };
-                DrawTextW(hdc, opTxt.c_str(), -1, &rOp, DT_CENTER | DT_SINGLELINE);
+                SetTextColor(hdc, txtCol);
 
-                int ty = PX((float)Y_OPSLIDER);
-                {
-                    PenScope p(hdc, 2, COLOR_MUTED);
-                    MoveToEx(hdc, PX(80), ty, NULL); LineTo(hdc, PX(280), ty);
+                if (actTxt.find(L'\n') != std::wstring::npos) {
+                    RECT calc = r;
+                    DrawTextW(hdc, actTxt.c_str(), -1, &calc, DT_CENTER | DT_WORDBREAK | DT_CALCRECT);
+                    int th = calc.bottom - calc.top;
+                    int bh = r.bottom - r.top;
+                    RECT rd = r;
+                    rd.top += (bh - th) / 2;
+                    DrawTextW(hdc, actTxt.c_str(), -1, &rd, DT_CENTER | DT_WORDBREAK);
+                } else {
+                    DrawTextW(hdc, actTxt.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
-                float opP = (opacityVal - 30) / 70.0f;
-                int opCx = (int)(PX(80) + opP * PX(200));
+            }
+
+            // --- Ayarlar Kapsül Butonu Metni
+            {
+                RectF sr = GetCtrlRect(CTRL_SETTINGS);
+                const auto& st = g_btnAnim[CTRL_SETTINGS];
+                float yOff = st.press * 1.0f * s - st.hover * 0.4f * s;
+                RECT r = { (LONG)(sr.x + 8.0f * s), (LONG)(sr.y + yOff), (LONG)(sr.x + sr.w - 22.0f * s), (LONG)(sr.y + sr.h + yOff) };
+                SelectObject(hdc, hFontSmall);
+                SetTextColor(hdc, MoriaUI::MixRGB(COLOR_ITHILDIN, RGB(235, 252, 255), st.hover * 0.5f));
+                std::wstring setTxt = Tr(S_SETTINGS);
+                DrawTextW(hdc, setTxt.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            }
+
+            // --- Ayarlar Çekmecesi Metinleri (Kademeli Solma ile)
+            if (drawerAlpha > 0.05f) {
+                COLORREF darkStone = RGB(12, 20, 29);
+
+                // 1. Dil Satırı + TR / EN Rozet Yazıları
+                float aLang = MoriaUI::ClampF(drawerAlpha * 1.25f, 0.0f, 1.0f);
                 {
-                    PenScope pGlowLine(hdc, 2, coreGlow);
-                    MoveToEx(hdc, PX(80), ty, NULL); LineTo(hdc, opCx, ty);
+                    SelectObject(hdc, hFontSmall);
+                    COLORREF lblCol = MoriaUI::MixRGB(darkStone, MoriaUI::MixRGB(COLOR_TEXT, COLOR_ITHILDIN, g_btnAnim[CTRL_LANG].hover * 0.4f), aLang);
+                    SetTextColor(hdc, lblCol);
+                    RECT rLbl = { (LONG)(langRowX + 14.0f * s), (LONG)langRowY, (LONG)(langRowX + langRowW - 70.0f * s), (LONG)(langRowY + langRowH) };
+                    std::wstring lTxt = Tr(S_LANG_LBL);
+                    DrawTextW(hdc, lTxt.c_str(), -1, &rLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+                    // Rozet içi TR | EN
+                    float bw = 54.0f * s, bh = 18.0f * s;
+                    float bx = langRowX + langRowW - bw - 10.0f * s;
+                    float by = langRowY + (langRowH - bh) * 0.5f;
+                    SelectObject(hdc, hFontBadge);
+                    RECT rTr = { (LONG)bx, (LONG)by, (LONG)(bx + bw * 0.5f), (LONG)(by + bh) };
+                    RECT rEn = { (LONG)(bx + bw * 0.5f), (LONG)by, (LONG)(bx + bw), (LONG)(by + bh) };
+                    SetTextColor(hdc, MoriaUI::MixRGB(darkStone, MoriaUI::MixRGB(RGB(238, 252, 255), RGB(118, 154, 182), g_langBlend), aLang));
+                    DrawTextW(hdc, L"TR", -1, &rTr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    SetTextColor(hdc, MoriaUI::MixRGB(darkStone, MoriaUI::MixRGB(RGB(118, 154, 182), RGB(238, 252, 255), g_langBlend), aLang));
+                    DrawTextW(hdc, L"EN", -1, &rEn, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 }
-                {
-                    PenScope p(hdc, 1, crispGlow);
-                    BrushScope b(hdc, COLOR_ITHILDIN);
-                    Ellipse(hdc, opCx - PX(7), ty - PX(7), opCx + PX(7), ty + PX(7));
+
+                // 2. Windows ile Başla Satırı
+                float aStart = MoriaUI::ClampF((drawerAlpha - 0.10f) / 0.90f, 0.0f, 1.0f);
+                if (aStart > 0.05f) {
+                    SelectObject(hdc, hFontSmall);
+                    COLORREF lblCol = MoriaUI::MixRGB(darkStone, MoriaUI::MixRGB(COLOR_TEXT, COLOR_ITHILDIN, g_btnAnim[CTRL_STARTUP].hover * 0.4f), aStart);
+                    SetTextColor(hdc, lblCol);
+                    RECT rLbl = { (LONG)(startRowX + 14.0f * s), (LONG)startRowY, (LONG)(startRowX + startRowW - 56.0f * s), (LONG)(startRowY + startRowH) };
+                    std::wstring sTxt = Tr(S_STARTUP_LBL);
+                    DrawTextW(hdc, sTxt.c_str(), -1, &rLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                }
+
+                // 3. Opaklık Etiketi
+                float aSlid = MoriaUI::ClampF((drawerAlpha - 0.18f) / 0.82f, 0.0f, 1.0f);
+                if (aSlid > 0.05f) {
+                    SelectObject(hdc, hFontSmall);
+                    COLORREF opCol = MoriaUI::MixRGB(darkStone, MoriaUI::MixRGB(COLOR_TEXT, COLOR_ITHILDIN, g_sliderHoverBlend * 0.55f), aSlid);
+                    SetTextColor(hdc, opCol);
+                    std::wstring opTxt = Tr(S_OPACITY) + PercentText(opacityVal);
+                    RECT rOp = { PX(58), (LONG)(PXF((float)Y_OPLBL) + drawerSlide * 1.25f),
+                                 PX((float)W_BASE - 58), (LONG)(PXF((float)Y_OPLBL + 20.0f) + drawerSlide * 1.25f) };
+                    DrawTextW(hdc, opTxt.c_str(), -1, &rOp, DT_CENTER | DT_SINGLELINE);
                 }
             }
 
             SelectClipRgn(hdc, NULL);
-            DeleteObject(hDoorClip);
-
             SelectObject(hdc, origFont);
-            BitBlt(hdcWindow, 0, 0, clientW, clientH, hdc, 0, 0, SRCCOPY);
-            SelectObject(hdc, oldBmp);
-            DeleteObject(hBmp);
-            DeleteDC(hdc);
+            BitBlt(hdcWindow, 0, 0, clientW, dirtyH, hdc, 0, 0, SRCCOPY);
             EndPaint(hwnd, &ps);
             break;
-        }
-
-        case WM_DRAWITEM: {
-            LPDRAWITEMSTRUCT d = (LPDRAWITEMSTRUCT)lp;
-            int id = (int)d->CtlID;
-            bool chip = (id >= ID_CHIP0 && id < ID_CHIP0 + 5);
-            bool chipOff = chip && isTimerActive;
-            int slot = HoverSlot(id);
-            float blend = (slot >= 0 && !chipOff) ? btnHoverBlend[slot] : 0.0f;
-            bool chipSel = false;
-            if (chip) {
-                bool mel = false;
-                int curMin = ReadMinutesFromEdit(&mel);
-                chipSel = (!mel && curMin == PRESETS[id - ID_CHIP0]);
-            }
-
-            int bw = d->rcItem.right - d->rcItem.left;
-            int bh = d->rcItem.bottom - d->rcItem.top;
-            POINT ptMain = { 0, 0 };
-            MapWindowPoints(d->hwndItem, hwnd, &ptMain, 1);
-
-            HDC memDC = CreateCompatibleDC(d->hDC);
-            HBITMAP memBmp = CreateCompatibleBitmap(d->hDC, bw, bh);
-            HGDIOBJ oldBmp = SelectObject(memDC, memBmp);
-
-            COLORREF txt = COLOR_TEXT;
-            std::wstring text;
-            if (id == ID_BTN_ACTION) { text = Tr(isTimerActive ? S_CANCEL : S_START); txt = isTimerActive ? COLOR_RED : COLOR_ITHILDIN; }
-            else if (id == ID_BTN_SETTINGS) { text = Tr(S_SETTINGS); txt = COLOR_ITHILDIN; }
-            else if (id == ID_BTN_LANG) { text = Tr(S_LANG); }
-            else if (id == ID_BTN_STARTUP) { text = Tr(S_STARTUP) + OnOff(isStartupEnabled); }
-            else if (chip) {
-                text = std::to_wstring(PRESETS[id - ID_CHIP0]) + L" " + Tr(S_UNIT);
-                txt = chipOff ? COLOR_MUTED : (chipSel ? COLOR_ITHILDIN : LerpColor(COLOR_TEXT, COLOR_ITHILDIN, blend));
-            }
-
-            DrawMoriaButtonSurface(memDC, ptMain.x, ptMain.y, bw, bh,
-                                   text, chip ? hFontChip : hFontSmall, txt,
-                                   blend, chipSel, id == ID_BTN_SETTINGS);
-
-            BitBlt(d->hDC, d->rcItem.left, d->rcItem.top, bw, bh, memDC, 0, 0, SRCCOPY);
-            SelectObject(memDC, oldBmp);
-            DeleteObject(memBmp);
-            DeleteDC(memDC);
-            return TRUE;
         }
 
         case WM_CTLCOLOREDIT:
         case WM_CTLCOLORSTATIC: {
             HDC hdc = (HDC)wp;
             SetTextColor(hdc, isTimerActive ? COLOR_MUTED : COLOR_ITHILDIN);
-            SetBkColor(hdc, COLOR_BTN_BG);
+            SetBkColor(hdc, COLOR_INPUT_BG);
             return (LRESULT)hInputBrush;
         }
 
         case WM_COMMAND: {
             int id = LOWORD(wp), code = HIWORD(wp);
-            if (id == ID_INPUT && code == EN_CHANGE) {
-                InvalidateRect(hwnd, NULL, FALSE);
-                for (int i = 0; i < 5; i++) if (hChip[i]) InvalidateRect(hChip[i], NULL, FALSE);
-                break;
-            }
-            if (id == ID_BTN_ACTION) {
-                if (!isTimerActive) {
-                    bool mellon = false;
-                    int m = ReadMinutesFromEdit(&mellon);
-                    if (mellon) {
-                        StopMellon();
-                    } else {
-                        StartProtocol(m);
-                        SetTimer(hwnd, ID_AUTOHIDE, 1800, NULL);
-                    }
-                } else {
-                    CancelProtocol();
+            if (id == ID_INPUT) {
+                if (code == EN_CHANGE) {
+                    KillTimer(hwnd, ID_AUTOHIDE);
+                    Refresh();
+                } else if (code == EN_SETFOCUS) {
+                    g_inputHasFocus = true;
+                    g_focusedCtrl = CTRL_INPUT;
+                    Refresh();
+                } else if (code == EN_KILLFOCUS) {
+                    g_inputHasFocus = false;
+                    Refresh();
                 }
-            }
-            else if (id >= ID_CHIP0 && id < ID_CHIP0 + 5) {
-                if (!isTimerActive) {
-                    SetWindowTextW(hInput, std::to_wstring(PRESETS[id - ID_CHIP0]).c_str());
-                    SetFocus(hInput);
-                    SendMessageW(hInput, EM_SETSEL, 0, -1);
-                }
-            }
-            else if (id == ID_BTN_SETTINGS) {
-                showSettings = !showSettings;
-                expandFromH = currentBaseH;
-                expandToH = (float)(showSettings ? H_EXP : H_COL);
-                expandStartMs = NowMs();
-                isExpandingAnim = true;
-
-                ShowWindow(hBtnLang, SW_HIDE);
-                ShowWindow(hBtnStartup, SW_HIDE);
-                InvalidateRect(hBtnSettings, NULL, FALSE);
-            }
-            else if (id == ID_BTN_LANG) {
-                isEnglish = !isEnglish; SaveSettings();
-                UpdateStatusText(); UpdateButtonTexts(); UpdateTray(); Refresh();
-            }
-            else if (id == ID_BTN_STARTUP) {
-                ToggleStartupStatus(); UpdateButtonTexts(); Refresh();
             }
             break;
         }
 
         case WM_TRAYICON: {
             if (lp == WM_LBUTTONUP) {
-                if (flyoutVisible) HideFlyout();
-                else if (GetTickCount64() - lastHideTick > 400) ShowFlyout(true);
+                if (flyoutVisible && g_flyoutAnimMode != 2) {
+                    StartHideFlyout();
+                } else if (g_flyoutAnimMode != 2 && GetTickCount64() - lastDeactivateTick > 450) {
+                    ShowFlyout(true);
+                }
             } else if (lp == WM_RBUTTONUP) {
                 ShowTrayMenu();
             } else if (lp == NIN_BALLOONUSERCLICK) {
@@ -1536,21 +2226,28 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
         case WM_DESTROY: {
             SetHighResTimer(false);
+            StopVSyncPacer();
+            if (hInput) RemoveWindowSubclass(hInput, InputSubclassProc, 0);
             RemoveFontResourceExW(fontPath.c_str(), FR_PRIVATE, 0);
             KillTimer(hwnd, ID_TIMER);
-            KillTimer(hwnd, ID_HOVER_TIMER);
-            KillTimer(hwnd, ID_ANIM_TIMER);
+            KillTimer(hwnd, ID_AUTOHIDE);
+            StopShutdownWorker(false);
             FreeArtCache();
+            FreeBackBuffer();
+            FreeClipCache();
+            FreeTitleClipCache();
             Shell_NotifyIconW(NIM_DELETE, &nid);
             if (hIconIdle) DestroyIcon(hIconIdle);
             if (hIconActive) DestroyIcon(hIconActive);
             if (hIconBig) DestroyIcon(hIconBig);
             if (hFontTitle) DeleteObject(hFontTitle);
             if (hFontTime) DeleteObject(hFontTime);
+            if (hFontTimeCompact) DeleteObject(hFontTimeCompact);
             if (hFontEdit) DeleteObject(hFontEdit);
             if (hFontMed) DeleteObject(hFontMed);
             if (hFontSmall) DeleteObject(hFontSmall);
             if (hFontChip) DeleteObject(hFontChip);
+            if (hFontBadge) DeleteObject(hFontBadge);
             DeleteObject(hChromaBrush); DeleteObject(hInputBrush);
             PostQuitMessage(0);
             break;
@@ -1630,10 +2327,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0) > 0) {
-        if (msg.message == WM_KEYDOWN && flyoutVisible) {
-            if (msg.wParam == VK_ESCAPE) { HideFlyout(); continue; }
-            if (msg.wParam == VK_RETURN) { SendMessageW(hwnd, WM_COMMAND, ID_BTN_ACTION, 0); continue; }
-        }
         TranslateMessage(&msg);
         DispatchMessage(&msg);
     }

@@ -7,12 +7,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_executable(moria WIN32
     src/main.cpp
     src/door_art.h
+    src/ui_widgets.h
     res/moria.rc
 )
 
 target_include_directories(moria PRIVATE src res)
 target_compile_definitions(moria PRIVATE UNICODE _UNICODE)
-target_link_libraries(moria PRIVATE user32 gdi32 shell32 advapi32 gdiplus comctl32 winmm)
+target_link_libraries(moria PRIVATE user32 gdi32 shell32 advapi32 gdiplus comctl32 winmm dwmapi)
 
 if(MSVC)
     # Kaynaklar UTF-8 (Türkçe karakterler için /utf-8 şart).
