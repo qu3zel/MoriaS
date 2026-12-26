@@ -1,50 +1,52 @@
-# M.O.R.I.A. — Doors of Durin Sleep Timer
+# M.O.R.I.A. — Doors of Durin Sleep Timer & Sanctuary
 
 *Speak, friend, and enter.* 🇹🇷 [Türkçe README](README.tr.md)
 
 ![Moria Tray UI](res/preview.png)
 
-A tiny Windows tray app that shuts your PC down after a countdown — perfect for falling asleep to a
-video or music. Click the tray icon and a glowing, arch-shaped panel (the Doors of Durin) slides up
-next to your taskbar. Pick a time, press the button, close your eyes.
+A lightweight Windows tray app that combines a countdown shutdown timer (**Sleep** mode) with an integrated ambient **Alarm**, physical stereo DSP soundscapes (**Fireplace + 3-mode Rain**), Durin particles, and a **Fullscreen Sleep Sanctuary** — all drawn in pure Win32 / GDI+ code at your monitor's native refresh rate.
 
-> **Status:** Windows 7 / 8 / 10 / 11. Single `.exe`, no installer, no dependencies, no admin rights.
+> **Status:** Windows 7 / 8 / 10 / 11. Single `.exe`, no installer, zero external runtime dependencies, no admin rights.
 
 > [!WARNING]
 > ### ⚠️ IMPORTANT — `Ringbearer` Title Font Required for the Authentic `M.O.R.I.A.` Look!
 >
-> Due to third-party font licensing, **`ringbearer.ttf` is NOT bundled** in this repository or in the GitHub Releases.
-> **If you do not download and install/place `ringbearer.ttf`, the `M.O.R.I.A.` title font will appear wrong** (it falls back to standard *Georgia*).
+> Due to third-party font licensing, **`ringbearer.ttf` / `RINGM__.TTF` is NOT bundled** in this repository or in the GitHub Releases.
+> **If you do not download and install/place `ringbearer.ttf` (or `RINGM__.TTF`), the `M.O.R.I.A.` title font will appear wrong** (it falls back to standard *Georgia*).
 >
 > **How to get the authentic look (takes 10 seconds):**
 > 1. Download **Ringbearer** (by Pete Klassen): [dafont.com/ringbearer.font](https://www.dafont.com/ringbearer.font)
-> 2. Extract **`ringbearer.ttf`** and either **place it in the same folder as `MoriaS.exe`** or right-click → **Install** in Windows.
+> 2. Extract **`ringbearer.ttf`** (or **`RINGM__.TTF`**) and either **place it in the same folder as `MoriaS.exe`** or right-click → **Install** in Windows.
 
 ## Features
 
-- **Tray flyout** — opens at the tray icon, closes when you click elsewhere or press `Esc`. Never appears on the taskbar or in Alt+Tab.
-- **Native-Hz smooth animations** — DWM VSync-paced (`DwmFlush`) Elven crystal buttons, sliding selection halo, press ripples, traveling Ithildin sheen, and rotating Tengwar runes synced to your monitor's native refresh rate (60 / 144 / 200+ Hz).
-- **Fast input** — presets (15 / 30 / 45 / 60 / 90 min), a custom minutes box, mouse-wheel to nudge the time by 5 minutes, `Enter` to start.
-- **Clear feedback** — large countdown clock, progress bar, "doors close at 23:41", turns red in the last minute.
-- **Tray integration** — icon changes color while a countdown is running, tooltip shows the remaining time, right-click menu for quick *30 / 60 / 90 min* start and *Cancel*.
-- **Survives restarts of the app** — if you exit the app but keep the timer, it resumes where it left off next time. (It does **not** resume after a PC reboot.)
-- **Start with Windows** (silently into the tray), English / Turkish UI (auto-detected on first run), adjustable opacity.
-- **Everything is drawn in code** — the door, trees, inscription band, stars, crown, hammer, anvil, and crystal UI widgets are all procedural Win32 GDI / GDI+ drawing. No bitmaps are embedded.
-- Single instance, high-DPI aware, scales down on small screens, recovers if Explorer restarts.
+- **Tray flyout & Modes (`Sleep` ↔ `Alarm`)** — opens at the tray icon (or via optional global hotkey `Ctrl+Alt+M`), smoothly transitions between *Telperion* cyan (**Sleep**) and *Laurelin* gold (**Alarm**), includes one-click **`+15m` extend** while active, and closes when you click elsewhere or press `Esc`.
+- **Flexible Power Actions & Smart Sleep (`Settings → Power`)** — choose between **Shutdown** (*default*), **Sleep (Suspend)**, **Hibernate**, or **Screen + Audio Off**; plus optional **3-minute ambient audio fade-out** (*default: ON*) and **Auto-Pause Media** (`VK_MEDIA_PLAY_PAUSE`, *default: ON*).
+- **Alarm Protocol** — accepts either countdown minutes or a target wall-clock time (`HH:MM`, mouse-wheel & arrow-key nudging supported), features **3 procedural melodies** (**Mithril Bell**, **Elven Harp**, **Khazad-dûm Horn**) with adjustable **Alarm Volume** (`0–100%`), automatic ambient ducking, **Dismiss (`Esc`)**, and **+5 min Snooze**.
+- **Real-time 44.1 kHz Stereo Physical DSP Audio** — zero audio files bundled; synthesized live on demand (0% CPU when silent), plus one-click scene presets (**Night Car**, **Hearth**, **Storm**):
+  - **Fireplace (`src/fireplace_synth.h`)**: 4-layer physical combustion synth — rumble-free warm hearth bed, 24-voice chaotic-aperiodic flame tongues, 3-scale multi-fiber dry oak crackles, localized resin/ember sizzle, and a 1.45 ms stereo lookahead soft-knee limiter (zero clipping, zero popping, zero rumble).
+  - **Rain (3 modes)**: **Car Interior** (*default* — granular micro-patter, 4-zone felt-damped roof/windshield/side-glass/hood drops, 2.4 m³ cabin acoustics), **Light Rain** (leaf patter & sparse Minnaert bubbles), and **Storm** (gusting rain & distant canyon thunder).
+- **Fullscreen Sleep Sanctuary & Multi-Monitor Night Dimming** — optional native-resolution fullscreen mode displaying procedural *Doors of Durin* or your custom image (with subtle cosmic legibility scrim), adjustable night dimmer (`0–75%`), optional **Dim Other Screens** (*default: ON*) for multi-monitor setups, and an auto-hiding glass dock with `+15m` extend, sound controls, and cancel. Exit anytime via `Esc`, double-click, `Alt+F4`, or dock button.
+- **Native-Hz smooth animations & Durin particles** — DWM VSync-paced (`DwmFlush`) crystal widgets across 4 Settings tabs (`General | Power | Sound | Screen`), sliding selection halos, click ripples, drifting Ithildin motes, star glints, hearth embers, and outer rain streaks synced to 60–360+ Hz monitors.
+- **Resilient & lightweight** — icon changes state, live tooltip countdown, quick tray start/extend/cancel/mute, survives app restarts (when boot timestamp matches), single instance, **Per-Monitor DPI v2** scaling, Explorer restart recovery, zero GDI handle leaks.
 
 ## Usage
 
 | Action | How |
 |---|---|
-| Open the panel | Left-click the tray icon (or launch the app again) |
-| Start | Choose minutes → big button or `Enter` |
-| Cancel | Same button while a timer is running, or right-click tray → *Cancel* |
-| Cancel any pending shutdown | Type `mellon` in the minutes box and press the button |
-| Quick start | Right-click tray → *Sleep in 30 / 60 / 90 min* |
-| Exit | Right-click tray → *Exit* (you are asked whether to cancel a running timer) |
+| Open / Toggle panel | Left-click the tray icon or press `Ctrl+Alt+M` (*Settings → General*) |
+| Switch mode | Click **Sleep** / **Alarm** pill at the top |
+| Start Sleep / Alarm | Enter minutes (or `HH:MM` in Alarm) → main button or `Enter` |
+| Extend active Sleep | Click **`+15m`** on the main panel, fullscreen dock, or tray menu |
+| Power action & Alarm tone | Configure Off/Sleep/Hibernate/Screen, 3m Fade-Out, Media Pause, Alarm Vol & Melody in *Settings → Power* |
+| Cancel / Dismiss | Click main button while active, press `Esc` while ringing, or tray right-click menu |
+| Cancel any pending shutdown | Type `mellon` in Sleep minutes box and press **Enter** / button |
+| Fullscreen Sanctuary | Enable in *Settings → Screen* (includes *Dim Other Screens*), or click **Preview Fullscreen** (`Esc` to exit) |
+| Sound controls & Scenes | Configure Fireplace, Rain modes, levels & quick scenes (*Night Car / Hearth / Storm*) in *Settings → Sound* or fullscreen dock |
+| Exit | Right-click tray → *Exit* (prompts confirmation if Sleep or Alarm is active) |
 
-> ⚠️ **Heads-up:** the app uses `shutdown.exe -s -t <seconds>`. Windows closes running applications
-> when the time is up **without asking to save** — save your work before you start a timer.
+> ⚠️ **Heads-up:** Sleep mode runs `shutdown.exe -s -t <seconds>`. Windows closes running applications
+> when the time is up **without asking to save** — save your work before you start a sleep timer.
 
 ## Download / Build
 
@@ -91,10 +93,16 @@ Optionally remove `HKCU\Software\MORIA`.
 
 ## Project layout
 ```
-src/main.cpp        application: window, tray, DWM VSync pacer, timer logic, settings
-src/door_art.h      procedural Doors-of-Durin drawing (GDI / GDI+)
-src/ui_widgets.h    procedural Elven crystal buttons, toggles, sliders & animations (GDI+)
-res/                icon, manifest, version resource, preview image
+src/main.cpp             application: flyout, modes, alarm/sleep protocol, DWM VSync, tray
+src/door_art.h           procedural Doors-of-Durin drawing (GDI / GDI+)
+src/ui_widgets.h         procedural Elven crystal buttons, toggles, sliders & animations
+src/audio_engine.h       real-time 44.1 kHz stereo DSP (3-mode Rain, 3 Alarm Melodies, WinMM)
+src/fireplace_synth.h    4-layer physical Fireplace synth (bed, flames, crackles, embers, limiter)
+src/particles.h          Durin theme particles (Ithildin motes, star glints, embers, rain)
+src/fullscreen_mode.h    Fullscreen Sleep Sanctuary & auto-hiding glass dock
+src/tray_menu.h          M.O.R.I.A. themed Elven crystal tray right-click context menu
+src/moria_dialog.h       M.O.R.I.A. themed Elven crystal confirmation dialogs
+res/                     icon, manifest, version resource, preview image
 tools/make_icon.py  regenerates res/moria.ico (needs Pillow)
 ```
 

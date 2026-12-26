@@ -49,9 +49,10 @@ static inline Gdiplus::Color ToGd(COLORREF c, float alpha01) {
 
 // Pahlı sekizgen kristal tablet yolu (chamfered octagon)
 static inline void AddChamferPath(Gdiplus::GraphicsPath& p, float x, float y, float w, float h, float cut) {
+    if (w <= 0.1f || h <= 0.1f) return;
     float maxCut = (w < h ? w : h) * 0.45f;
+    if (cut < 0.0f) cut = 0.0f;
     if (cut > maxCut) cut = maxCut;
-    if (cut < 1.0f) cut = 1.0f;
     Gdiplus::PointF pts[8] = {
         { x + cut,     y },
         { x + w - cut, y },
@@ -67,7 +68,9 @@ static inline void AddChamferPath(Gdiplus::GraphicsPath& p, float x, float y, fl
 
 // Yanları hafif sivri pahlı Elf kalkanı / mühür yolu (Ana Aksiyon Butonu için)
 static inline void AddElvenCrestPath(Gdiplus::GraphicsPath& p, float x, float y, float w, float h, float cut) {
+    if (w <= 0.1f || h <= 0.1f) return;
     float maxCut = (w < h ? w : h) * 0.42f;
+    if (cut < 0.0f) cut = 0.0f;
     if (cut > maxCut) cut = maxCut;
     float wing = cut * 0.55f;
     float midY = y + h * 0.5f;
@@ -88,10 +91,15 @@ static inline void AddElvenCrestPath(Gdiplus::GraphicsPath& p, float x, float y,
 
 // Pürüzsüz yuvarlatılmış kapsül / hap yolu
 static inline void AddPillPath(Gdiplus::GraphicsPath& p, float x, float y, float w, float h, float r) {
+    if (w <= 0.1f || h <= 0.1f) return;
     float maxR = (w < h ? w : h) * 0.5f;
+    if (r < 0.0f) r = 0.0f;
     if (r > maxR) r = maxR;
-    if (r < 1.0f) r = 1.0f;
     float d = r * 2.0f;
+    if (d < 0.2f) {
+        p.AddRectangle(Gdiplus::RectF(x, y, w, h));
+        return;
+    }
     p.AddArc(x,         y,         d, d, 180.0f, 90.0f);
     p.AddArc(x + w - d, y,         d, d, 270.0f, 90.0f);
     p.AddArc(x + w - d, y + h - d, d, d, 0.0f,   90.0f);
@@ -218,7 +226,7 @@ static inline void DrawButtonFXInsideClip(Gdiplus::Graphics& g, const Gdiplus::G
 // =====================================================================
 static inline void DrawActionCrestButton(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
                                          const AnimButtonState& st, float activeBlend, bool isFocused,
-                                         double timeMs, float pulse) {
+                                         double timeMs, float pulse, float modeBlend = 0.0f) {
     // Fiziksel hover genişlemesi ve basma çökmesi
     float scale = 1.0f + st.hover * 0.016f - st.press * 0.032f;
     float yShift = st.press * 1.4f * s - st.hover * 0.6f * s;
@@ -228,16 +236,23 @@ static inline void DrawActionCrestButton(Gdiplus::Graphics& g, float x, float y,
     float ny = y + (h - nh) * 0.5f + yShift;
     float cut = 12.0f * s;
 
-    // İthildin Camgöbeği <-> Kor Kızılı (aktif iptal modu) renk harmanı
-    COLORREF accent     = MixRGB(RGB(135, 225, 255), RGB(255, 92, 82),  activeBlend);
-    COLORREF accentDeep = MixRGB(RGB(36, 118, 165),  RGB(175, 38, 36),  activeBlend);
+    // Telperion Camgöbeği (Uyku) <-> Laurelin Altını (Alarm) <-> Kor Kızılı (aktif iptal)
+    COLORREF idleAcc     = MixRGB(RGB(135, 225, 255), RGB(255, 206, 110), modeBlend);
+    COLORREF idleAccDeep = MixRGB(RGB(36, 118, 165),  RGB(168, 118, 36),  modeBlend);
+    COLORREF idleTop0    = MixRGB(RGB(15, 28, 40),    RGB(34, 28, 16),    modeBlend);
+    COLORREF idleTop1    = MixRGB(RGB(26, 52, 74),    RGB(58, 46, 22),    modeBlend);
+    COLORREF idleBot0    = MixRGB(RGB(9, 17, 25),     RGB(20, 16, 10),    modeBlend);
+    COLORREF idleBot1    = MixRGB(RGB(14, 30, 44),    RGB(34, 26, 14),    modeBlend);
+
+    COLORREF accent     = MixRGB(idleAcc,     RGB(255, 92, 82),  activeBlend);
+    COLORREF accentDeep = MixRGB(idleAccDeep, RGB(175, 38, 36),  activeBlend);
     COLORREF topFill    = MixRGB(
-        MixRGB(RGB(15, 28, 40), RGB(26, 52, 74), st.hover),
+        MixRGB(idleTop0, idleTop1, st.hover),
         MixRGB(RGB(34, 16, 20), RGB(56, 24, 28), st.hover),
         activeBlend
     );
     COLORREF botFill    = MixRGB(
-        MixRGB(RGB(9, 17, 25),  RGB(14, 30, 44), st.hover),
+        MixRGB(idleBot0, idleBot1, st.hover),
         MixRGB(RGB(18, 10, 13), RGB(32, 14, 18), st.hover),
         activeBlend
     );
@@ -330,8 +345,9 @@ static inline void DrawActionCrestButton(Gdiplus::Graphics& g, float x, float y,
         };
 
         float speed = 58.0f * s;
-        float head0 = (float)fmod((timeMs * 0.001) * (double)speed, (double)totalLen);
-        for (int k = 0; k < 2; k++) {
+        float head0 = (totalLen > 0.001f) ? (float)fmod((timeMs * 0.001) * (double)speed, (double)totalLen) : 0.0f;
+        COLORREF sparkTailCol = MixRGB(accent, RGB(228, 250, 255), 0.28f);
+        for (int k = 0; totalLen > 0.001f && k < 2; k++) {
             float head = head0 + k * (totalLen * 0.5f);
             float sparkAlpha = (k == 0 ? 0.88f : 0.52f) * (0.65f + 0.35f * st.hover);
             Gdiplus::PointF tp[4] = {
@@ -340,8 +356,8 @@ static inline void DrawActionCrestButton(Gdiplus::Graphics& g, float x, float y,
                 SamplePoly(head - 17.0f * s),
                 SamplePoly(head - 26.0f * s)
             };
-            Gdiplus::Pen tPen1(Gdiplus::Color(ClampB(155.0f * sparkAlpha), 228, 250, 255), 2.0f * s);
-            Gdiplus::Pen tPen2(Gdiplus::Color(ClampB(75.0f * sparkAlpha), 165, 232, 255), 1.3f * s);
+            Gdiplus::Pen tPen1(Gdiplus::Color(ClampB(155.0f * sparkAlpha), 240, 250, 255), 2.0f * s);
+            Gdiplus::Pen tPen2(ToGd(sparkTailCol, 0.30f * sparkAlpha), 1.3f * s);
             tPen1.SetStartCap(Gdiplus::LineCapRound); tPen1.SetEndCap(Gdiplus::LineCapRound);
             tPen2.SetStartCap(Gdiplus::LineCapRound); tPen2.SetEndCap(Gdiplus::LineCapRound);
             g.DrawLine(&tPen1, tp[0], tp[1]);
@@ -389,33 +405,39 @@ static inline void DrawPresetRail(Gdiplus::Graphics& g, float x, float y, float 
     g.DrawPath(&rimPen, &rail);
 }
 
-// Kayan Seçim Halosu (Sliding Ithildin Pill Indicator)
+// Kayan Seçim Halosu (Sliding Ithildin / Laurelin Pill Indicator)
 static inline void DrawSlidingChipIndicator(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
-                                            float alpha01, bool disabled) {
+                                            float alpha01, bool disabled, float modeBlend = 0.0f) {
     if (alpha01 <= 0.01f) return;
     float a = alpha01 * (disabled ? 0.35f : 1.0f);
     Gdiplus::GraphicsPath p;
     AddChamferPath(p, x, y, w, h, 5.5f * s);
 
+    COLORREF cGlow = MixRGB(RGB(95, 210, 255),  RGB(255, 198, 92),  modeBlend);
+    COLORREF cTop  = MixRGB(RGB(36, 94, 132),   RGB(122, 84, 28),   modeBlend);
+    COLORREF cBot  = MixRGB(RGB(18, 52, 78),    RGB(68, 44, 14),    modeBlend);
+    COLORREF cRim  = MixRGB(RGB(155, 232, 255), RGB(255, 218, 132), modeBlend);
+
     // Dış hafif bloom
-    Gdiplus::Pen glowPen(Gdiplus::Color(ClampB(72.0f * a), 95, 210, 255), 3.6f * s);
+    Gdiplus::Pen glowPen(ToGd(cGlow, 0.28f * a), 3.6f * s);
     glowPen.SetLineJoin(Gdiplus::LineJoinRound);
     g.DrawPath(&glowPen, &p);
 
-    // İç parlak camgöbeği degrade
+    // İç parlak degrade
     Gdiplus::LinearGradientBrush fillBr(
         Gdiplus::PointF(x, y), Gdiplus::PointF(x, y + h),
-        Gdiplus::Color(ClampB(155.0f * a), 36, 94, 132),
-        Gdiplus::Color(ClampB(175.0f * a), 18, 52, 78)
+        ToGd(cTop, 0.61f * a),
+        ToGd(cBot, 0.69f * a)
     );
     g.FillPath(&fillBr, &p);
 
-    Gdiplus::Pen borderPen(Gdiplus::Color(ClampB(235.0f * a), 155, 232, 255), 1.25f * s);
+    Gdiplus::Pen borderPen(ToGd(cRim, 0.92f * a), 1.25f * s);
     g.DrawPath(&borderPen, &p);
 }
 
 static inline void DrawPresetChipSurface(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
-                                         const AnimButtonState& st, bool isSelected, bool isFocused, bool disabled) {
+                                         const AnimButtonState& st, bool isSelected, bool isFocused, bool disabled,
+                                         float modeBlend = 0.0f) {
     float scale = 1.0f + (disabled ? 0.0f : (st.hover * 0.03f - st.press * 0.05f));
     float yShift = disabled ? 0.0f : (st.press * 1.0f * s - st.hover * 0.6f * s);
     float nw = w * scale;
@@ -426,15 +448,19 @@ static inline void DrawPresetChipSurface(Gdiplus::Graphics& g, float x, float y,
     Gdiplus::GraphicsPath chipP;
     AddChamferPath(chipP, nx, ny, nw, nh, 5.5f * s);
 
+    COLORREF cAcc = MixRGB(RGB(135, 225, 255), RGB(255, 206, 110), modeBlend);
+
     if (!isSelected && !disabled && st.hover > 0.01f) {
+        COLORREF hTop = MixRGB(RGB(30, 66, 94), RGB(84, 62, 24), modeBlend);
+        COLORREF hBot = MixRGB(RGB(16, 36, 54), RGB(46, 34, 14), modeBlend);
         Gdiplus::LinearGradientBrush hoverBr(
             Gdiplus::PointF(nx, ny), Gdiplus::PointF(nx, ny + nh),
-            Gdiplus::Color(ClampB(110.0f * st.hover), 30, 66, 94),
-            Gdiplus::Color(ClampB(125.0f * st.hover), 16, 36, 54)
+            ToGd(hTop, 0.43f * st.hover),
+            ToGd(hBot, 0.49f * st.hover)
         );
         g.FillPath(&hoverBr, &chipP);
 
-        Gdiplus::Pen hBorder(Gdiplus::Color(ClampB(170.0f * st.hover), 130, 215, 250), 1.0f * s);
+        Gdiplus::Pen hBorder(ToGd(cAcc, 0.67f * st.hover), 1.0f * s);
         g.DrawPath(&hBorder, &chipP);
     } else if (!isSelected) {
         // İnce kristal yuva çizgisi
@@ -443,11 +469,11 @@ static inline void DrawPresetChipSurface(Gdiplus::Graphics& g, float x, float y,
     }
 
     if (!disabled) {
-        DrawButtonFXInsideClip(g, chipP, nx, ny, nw, nh, s, st, RGB(135, 225, 255), 0.9f);
+        DrawButtonFXInsideClip(g, chipP, nx, ny, nw, nh, s, st, cAcc, 0.9f);
     }
 
     if (isFocused && !disabled) {
-        Gdiplus::Pen fPen(Gdiplus::Color(175, 165, 235, 255), 1.0f * s);
+        Gdiplus::Pen fPen(ToGd(cAcc, 0.70f), 1.0f * s);
         fPen.SetDashStyle(Gdiplus::DashStyleDot);
         g.DrawPath(&fPen, &chipP);
     }
@@ -457,14 +483,16 @@ static inline void DrawPresetChipSurface(Gdiplus::Graphics& g, float x, float y,
 //  3. DAKİKA GİRİŞ MADALYONU (Fëanor Yıldızı Üzerindeki Pahlı Çerçeve)
 // =====================================================================
 static inline void DrawInputMedallion(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
-                                      float focusBlend, bool isMellon, bool disabled, float pulse) {
+                                      float focusBlend, bool isMellon, bool disabled, float pulse,
+                                      float modeBlend = 0.0f) {
     float cut = 8.0f * s;
     Gdiplus::GraphicsPath p;
     AddChamferPath(p, x, y, w, h, cut);
 
+    COLORREF baseAcc = MixRGB(RGB(135, 225, 255), RGB(255, 206, 110), modeBlend);
     COLORREF accent = isMellon
         ? RGB(180, 245, 255)
-        : (disabled ? RGB(72, 102, 128) : RGB(135, 225, 255));
+        : (disabled ? RGB(72, 102, 128) : baseAcc);
 
     // Dış yumuşak odak halosu
     float glow = (disabled ? 0.10f : (0.20f + 0.10f * pulse + focusBlend * 0.55f + (isMellon ? 0.45f : 0.0f)));
@@ -583,9 +611,10 @@ static inline void DrawSettingsPillButton(Gdiplus::Graphics& g, float x, float y
 // =====================================================================
 static inline void DrawSettingsRowBase(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
                                        const AnimButtonState& st, bool isFocused, float alpha01,
-                                       float& outNx, float& outNy, float& outNw, float& outNh) {
-    float scale = 1.0f + st.hover * 0.012f - st.press * 0.022f;
-    float yShift = st.press * 1.0f * s;
+                                       float& outNx, float& outNy, float& outNw, float& outNh,
+                                       COLORREF accentCol = RGB(135, 225, 255), bool showDiamonds = false) {
+    float scale = 1.0f + st.hover * 0.014f - st.press * 0.024f;
+    float yShift = st.press * 1.0f * s - st.hover * 0.35f * s;
     outNw = w * scale;
     outNh = h * scale;
     outNx = x + (w - outNw) * 0.5f;
@@ -595,26 +624,36 @@ static inline void DrawSettingsRowBase(Gdiplus::Graphics& g, float x, float y, f
     AddChamferPath(p, outNx, outNy, outNw, outNh, 7.0f * s);
 
     if (st.hover > 0.02f) {
-        Gdiplus::Pen glowP(Gdiplus::Color(ClampB(65.0f * st.hover * alpha01), 105, 212, 255), 3.5f * s);
+        Gdiplus::Pen glowP(ToGd(accentCol, 0.28f * st.hover * alpha01), 3.6f * s);
+        glowP.SetLineJoin(Gdiplus::LineJoinRound);
         g.DrawPath(&glowP, &p);
     }
 
+    COLORREF topHov = MixRGB(RGB(20, 38, 56), accentCol, 0.16f);
+    COLORREF botHov = MixRGB(RGB(13, 26, 40), accentCol, 0.08f);
     Gdiplus::LinearGradientBrush bg(
         Gdiplus::PointF(outNx, outNy), Gdiplus::PointF(outNx, outNy + outNh),
-        ToGd(MixRGB(RGB(14, 24, 35), RGB(22, 42, 60), st.hover), 0.84f * alpha01),
-        ToGd(MixRGB(RGB(10, 18, 27), RGB(15, 30, 44), st.hover), 0.90f * alpha01)
+        ToGd(MixRGB(RGB(14, 24, 35), topHov, st.hover), 0.86f * alpha01),
+        ToGd(MixRGB(RGB(10, 18, 27), botHov, st.hover), 0.92f * alpha01)
     );
     g.FillPath(&bg, &p);
 
-    DrawButtonFXInsideClip(g, p, outNx, outNy, outNw, outNh, s, st, RGB(135, 225, 255), alpha01);
+    DrawButtonFXInsideClip(g, p, outNx, outNy, outNw, outNh, s, st, accentCol, alpha01);
 
-    Gdiplus::Pen rim(ToGd(MixRGB(RGB(68, 108, 140), RGB(145, 230, 255), 0.25f + 0.75f * st.hover), 0.85f * alpha01), 1.05f * s);
+    Gdiplus::Pen rim(ToGd(MixRGB(RGB(68, 108, 140), accentCol, 0.28f + 0.72f * st.hover), 0.88f * alpha01), (1.05f + 0.25f * st.hover) * s);
     g.DrawPath(&rim, &p);
+
+    if (showDiamonds) {
+        float dr = (2.0f + 0.5f * st.hover) * s;
+        Gdiplus::Color dCol = ToGd(MixRGB(accentCol, RGB(240, 252, 255), 0.45f * st.hover), (0.65f + 0.35f * st.hover) * alpha01);
+        DrawDiamond(g, outNx + 0.5f * s,          outNy + outNh * 0.5f, dr, dr, dCol);
+        DrawDiamond(g, outNx + outNw - 0.5f * s,  outNy + outNh * 0.5f, dr, dr, dCol);
+    }
 
     if (isFocused) {
         Gdiplus::GraphicsPath fp;
         AddChamferPath(fp, outNx - 2.0f * s, outNy - 2.0f * s, outNw + 4.0f * s, outNh + 4.0f * s, 8.0f * s);
-        Gdiplus::Pen fPen(Gdiplus::Color(ClampB(160.0f * alpha01), 150, 230, 255), 1.0f * s);
+        Gdiplus::Pen fPen(ToGd(accentCol, 0.65f * alpha01), 1.0f * s);
         fPen.SetDashStyle(Gdiplus::DashStyleDot);
         g.DrawPath(&fPen, &fp);
     }
@@ -652,9 +691,10 @@ static inline void DrawLangSegmentedBadge(Gdiplus::Graphics& g, float rowX, floa
     g.DrawPath(&kRim, &knob);
 }
 
-// Windows ile Başla: Sağ tarafta animasyonlu Ithildin Toggle Switch
+// Animasyonlu Ithildin / Kehribar Toggle Switch (ortada kristal elmas çekirdekli)
 static inline void DrawStartupToggleSwitch(Gdiplus::Graphics& g, float rowX, float rowY, float rowW, float rowH,
-                                           float s, float onBlend, float alpha01) {
+                                           float s, float onBlend, float alpha01,
+                                           COLORREF accentCol = RGB(135, 225, 255)) {
     float sw = 36.0f * s;
     float sh = 18.0f * s;
     float sx = rowX + rowW - sw - 12.0f * s;
@@ -664,32 +704,37 @@ static inline void DrawStartupToggleSwitch(Gdiplus::Graphics& g, float rowX, flo
     AddPillPath(track, sx, sy, sw, sh, sh * 0.5f);
 
     if (onBlend > 0.05f) {
-        Gdiplus::Pen gPen(Gdiplus::Color(ClampB(72.0f * onBlend * alpha01), 105, 220, 255), 3.2f * s);
+        Gdiplus::Pen gPen(ToGd(accentCol, 0.30f * onBlend * alpha01), 3.2f * s);
         g.DrawPath(&gPen, &track);
     }
 
-    COLORREF trackCol = MixRGB(RGB(16, 28, 40), RGB(38, 128, 175), onBlend);
+    COLORREF onTrack = MixRGB(RGB(22, 54, 76), accentCol, 0.45f);
+    COLORREF trackCol = MixRGB(RGB(16, 28, 40), onTrack, onBlend);
     Gdiplus::SolidBrush tBg(ToGd(trackCol, 0.92f * alpha01));
     g.FillPath(&tBg, &track);
 
-    COLORREF rimCol = MixRGB(RGB(75, 112, 142), RGB(145, 232, 255), onBlend);
+    COLORREF rimCol = MixRGB(RGB(75, 112, 142), accentCol, onBlend);
     Gdiplus::Pen tRim(ToGd(rimCol, 0.90f * alpha01), 1.0f * s);
     g.DrawPath(&tRim, &track);
 
-    // Kayan kristal başparmak (thumb)
+    // Kayan kristal başparmak (thumb) + elmas çekirdek
     float r = (sh - 5.0f * s) * 0.5f;
     float cx = (sx + 2.5f * s + r) + (sw - 5.0f * s - r * 2.0f) * onBlend;
     float cy = sy + sh * 0.5f;
-    COLORREF thumbCol = MixRGB(RGB(145, 178, 204), RGB(230, 252, 255), onBlend);
+    COLORREF thumbCol = MixRGB(RGB(145, 178, 204), MixRGB(RGB(235, 252, 255), accentCol, 0.15f), onBlend);
     Gdiplus::SolidBrush thBr(ToGd(thumbCol, 0.98f * alpha01));
     g.FillEllipse(&thBr, cx - r, cy - r, r * 2.0f, r * 2.0f);
+    if (onBlend > 0.15f) {
+        DrawDiamond(g, cx, cy, 1.8f * s * onBlend, 1.8f * s * onBlend, ToGd(accentCol, 0.85f * onBlend * alpha01));
+    }
 }
 
 // =====================================================================
 //  6. İLERLEME ÇUBUĞU (Kristal Oluk + Parlayan Elmas Uç)
 // =====================================================================
 static inline void DrawProgressBarGdip(Gdiplus::Graphics& g, float x1, float x2, float cy, float s,
-                                       float progress, bool isActive, bool isUrgent, double timeMs) {
+                                       float progress, bool isActive, bool isUrgent, double timeMs,
+                                       float modeBlend = 0.0f) {
     float w = x2 - x1;
     float h = 5.0f * s;
     float y = cy - h * 0.5f;
@@ -703,16 +748,19 @@ static inline void DrawProgressBarGdip(Gdiplus::Graphics& g, float x1, float x2,
     g.DrawPath(&tRim, &track);
 
     // İki uçta minik elmas sonlandırıcı
-    DrawDiamond(g, x1 - 3.5f * s, cy, 2.0f * s, 2.0f * s, Gdiplus::Color(150, 95, 165, 205));
-    DrawDiamond(g, x2 + 3.5f * s, cy, 2.0f * s, 2.0f * s, Gdiplus::Color(150, 95, 165, 205));
+    COLORREF endCol = MixRGB(RGB(95, 165, 205), RGB(215, 168, 78), modeBlend);
+    DrawDiamond(g, x1 - 3.5f * s, cy, 2.0f * s, 2.0f * s, ToGd(endCol, 0.59f));
+    DrawDiamond(g, x2 + 3.5f * s, cy, 2.0f * s, 2.0f * s, ToGd(endCol, 0.59f));
 
     if (isActive && progress > 0.002f) {
         float p = ClampF(progress, 0.0f, 1.0f);
         float fw = w * p;
         if (fw < h) fw = h;
 
-        COLORREF cStart = isUrgent ? RGB(205, 52, 48)  : RGB(48, 145, 205);
-        COLORREF cEnd   = isUrgent ? RGB(255, 125, 105) : RGB(175, 240, 255);
+        COLORREF normStart = MixRGB(RGB(48, 145, 205),  RGB(196, 134, 42),  modeBlend);
+        COLORREF normEnd   = MixRGB(RGB(175, 240, 255), RGB(255, 222, 132), modeBlend);
+        COLORREF cStart = isUrgent ? RGB(205, 52, 48)  : normStart;
+        COLORREF cEnd   = isUrgent ? RGB(255, 125, 105) : normEnd;
 
         Gdiplus::GraphicsPath fillP;
         AddPillPath(fillP, x1, y, fw, h, h * 0.5f);
@@ -794,6 +842,400 @@ static inline void DrawOpacitySliderGdip(Gdiplus::Graphics& g, float x1, float x
     // Tutamaç ortasındaki parlak elmas çekirdek
     float coreR = (2.6f + 0.6f * activeF) * s;
     DrawDiamond(g, thumbX, cy, coreR, coreR, Gdiplus::Color(ClampB(245.0f * alpha01), 232, 252, 255));
+}
+
+// =====================================================================
+//  8. MOD SEÇİCİ (Uyku / Alarm — Pahlı Elf Kristal Rayı + Sheen & Ripple)
+// =====================================================================
+static inline void DrawModeSwitcher(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
+                                    float modeBlend, float hoverSleep, float hoverAlarm,
+                                    bool sleepRunning, bool alarmRunning, bool alarmRinging, double timeMs,
+                                    const AnimButtonState* stSleep = NULL, const AnimButtonState* stAlarm = NULL,
+                                    bool focusSleep = false, bool focusAlarm = false) {
+    modeBlend = ClampF(modeBlend, 0.0f, 1.0f);
+    float cut = 6.5f * s;
+    Gdiplus::GraphicsPath rail;
+    AddChamferPath(rail, x, y, w, h, cut);
+
+    Gdiplus::SolidBrush railBg(Gdiplus::Color(200, 9, 16, 24));
+    g.FillPath(&railBg, &rail);
+
+    COLORREF railRimCol = MixRGB(RGB(68, 116, 152), RGB(165, 128, 58), modeBlend);
+    Gdiplus::Pen railRim(ToGd(railRimCol, 0.78f), 1.0f * s);
+    g.DrawPath(&railRim, &rail);
+
+    // Sol ve sağ uçta minik elmas aksanları
+    COLORREF accCol = MixRGB(RGB(135, 225, 255), RGB(255, 206, 110), modeBlend);
+    DrawDiamond(g, x,     y + h * 0.5f, 2.1f * s, 2.1f * s, ToGd(accCol, 0.78f));
+    DrawDiamond(g, x + w, y + h * 0.5f, 2.1f * s, 2.1f * s, ToGd(accCol, 0.78f));
+
+    // Kayan aktif pahlı kristal seçim tableti (spring-glide)
+    float pad = 2.0f * s;
+    float segW = (w - pad * 2.0f) * 0.5f;
+    float segH = h - pad * 2.0f;
+    float kx = x + pad + segW * modeBlend;
+    float ky = y + pad;
+    float kCut = 5.0f * s;
+
+    Gdiplus::GraphicsPath knob;
+    AddChamferPath(knob, kx, ky, segW, segH, kCut);
+
+    COLORREF kGlow = MixRGB(RGB(95, 210, 255),  RGB(255, 198, 92),  modeBlend);
+    COLORREF kTop  = MixRGB(RGB(36, 98, 138),   RGB(132, 90, 28),   modeBlend);
+    COLORREF kBot  = MixRGB(RGB(16, 50, 76),    RGB(72, 46, 14),    modeBlend);
+    COLORREF kRim  = MixRGB(RGB(165, 236, 255), RGB(255, 222, 138), modeBlend);
+
+    Gdiplus::Pen gPen(ToGd(kGlow, 0.32f), 3.4f * s);
+    gPen.SetLineJoin(Gdiplus::LineJoinRound);
+    g.DrawPath(&gPen, &knob);
+
+    Gdiplus::LinearGradientBrush kBr(
+        Gdiplus::PointF(kx, ky), Gdiplus::PointF(kx, ky + segH),
+        ToGd(kTop, 0.88f), ToGd(kBot, 0.92f)
+    );
+    g.FillPath(&kBr, &knob);
+
+    Gdiplus::Pen rimP(ToGd(kRim, 0.94f), 1.15f * s);
+    g.DrawPath(&rimP, &knob);
+
+    // Pasif tarafta yumuşak pahlı hover parlaklığı + her iki sekme için Sheen & Ripple FX
+    {
+        Gdiplus::GraphicsPath sp, ap;
+        AddChamferPath(sp, x + pad,        ky, segW, segH, kCut);
+        AddChamferPath(ap, x + pad + segW, ky, segW, segH, kCut);
+
+        if (hoverSleep > 0.02f && modeBlend > 0.5f) {
+            Gdiplus::SolidBrush hbr(Gdiplus::Color(ClampB(52.0f * hoverSleep), 120, 215, 255));
+            g.FillPath(&hbr, &sp);
+            Gdiplus::Pen hrim(Gdiplus::Color(ClampB(155.0f * hoverSleep), 145, 228, 255), 0.9f * s);
+            g.DrawPath(&hrim, &sp);
+        }
+        if (hoverAlarm > 0.02f && modeBlend < 0.5f) {
+            Gdiplus::SolidBrush hbr(Gdiplus::Color(ClampB(52.0f * hoverAlarm), 255, 200, 105));
+            g.FillPath(&hbr, &ap);
+            Gdiplus::Pen hrim(Gdiplus::Color(ClampB(155.0f * hoverAlarm), 255, 212, 122), 0.9f * s);
+            g.DrawPath(&hrim, &ap);
+        }
+        if (stSleep) DrawButtonFXInsideClip(g, sp, x + pad, ky, segW, segH, s, *stSleep, RGB(135, 225, 255), 0.95f);
+        if (stAlarm) DrawButtonFXInsideClip(g, ap, x + pad + segW, ky, segW, segH, s, *stAlarm, RGB(255, 206, 110), 0.95f);
+
+        if (focusSleep) {
+            Gdiplus::Pen fp(ToGd(RGB(135, 225, 255), 0.72f), 1.0f * s);
+            fp.SetDashStyle(Gdiplus::DashStyleDot);
+            g.DrawPath(&fp, &sp);
+        }
+        if (focusAlarm) {
+            Gdiplus::Pen fp(ToGd(RGB(255, 206, 110), 0.72f), 1.0f * s);
+            fp.SetDashStyle(Gdiplus::DashStyleDot);
+            g.DrawPath(&fp, &ap);
+        }
+    }
+
+    // Sol ikon: Hilal Ay (Uyku)
+    {
+        float icx = x + pad + 13.0f * s;
+        float icy = y + h * 0.5f;
+        float r = 4.2f * s;
+        COLORREF mc = MixRGB(RGB(220, 248, 255), RGB(115, 148, 175), modeBlend);
+        Gdiplus::GraphicsPath moon;
+        moon.AddArc(icx - r, icy - r, r * 2.0f, r * 2.0f, 35.0f, 290.0f);
+        Gdiplus::Pen mp(ToGd(mc, 0.95f), 1.45f * s);
+        mp.SetStartCap(Gdiplus::LineCapRound); mp.SetEndCap(Gdiplus::LineCapRound);
+        g.DrawPath(&mp, &moon);
+    }
+
+    // Sağ ikon: Zarif Elf Çanı (Alarm)
+    {
+        float icx = x + pad + segW + 13.0f * s;
+        float icy = y + h * 0.5f;
+        float r = 3.8f * s;
+        float ringShake = alarmRinging ? (float)sin(timeMs * 0.042) * 1.4f * s : 0.0f;
+        COLORREF bc = alarmRinging
+            ? RGB(255, 232, 150)
+            : MixRGB(RGB(125, 148, 168), RGB(255, 230, 158), modeBlend);
+        Gdiplus::Pen bp(ToGd(bc, 0.95f), 1.3f * s);
+        bp.SetStartCap(Gdiplus::LineCapRound); bp.SetEndCap(Gdiplus::LineCapRound);
+        g.DrawArc(&bp, icx - r + ringShake * 0.4f, icy - r - 0.6f * s, r * 2.0f, r * 2.0f, 180.0f, 180.0f);
+        g.DrawLine(&bp, icx - r + ringShake * 0.4f, icy - 0.6f * s, icx - r - 1.1f * s + ringShake, icy + 2.4f * s);
+        g.DrawLine(&bp, icx + r + ringShake * 0.4f, icy - 0.6f * s, icx + r + 1.1f * s + ringShake, icy + 2.4f * s);
+        g.DrawLine(&bp, icx - r - 1.3f * s + ringShake, icy + 2.4f * s, icx + r + 1.3f * s + ringShake, icy + 2.4f * s);
+        Gdiplus::SolidBrush clapper(ToGd(bc, 0.95f));
+        g.FillEllipse(&clapper, icx - 1.1f * s + ringShake * 0.8f, icy + 2.6f * s, 2.2f * s, 2.2f * s);
+    }
+
+    // Arka planda çalışan diğer mod için minik parlayan nokta göstergesi
+    float dotPulse = 0.65f + 0.35f * (float)sin(timeMs * 0.006);
+    if (sleepRunning) {
+        float dx = x + pad + segW - 7.5f * s;
+        float dy = y + h * 0.5f;
+        Gdiplus::SolidBrush dbr(ToGd(RGB(135, 232, 255), dotPulse));
+        g.FillEllipse(&dbr, dx - 2.1f * s, dy - 2.1f * s, 4.2f * s, 4.2f * s);
+    }
+    if (alarmRunning || alarmRinging) {
+        float dx = x + w - pad - 7.5f * s;
+        float dy = y + h * 0.5f;
+        COLORREF dc = alarmRinging ? RGB(255, 110, 88) : RGB(255, 208, 108);
+        Gdiplus::SolidBrush dbr(ToGd(dc, alarmRinging ? 1.0f : dotPulse));
+        g.FillEllipse(&dbr, dx - 2.1f * s, dy - 2.1f * s, 4.2f * s, 4.2f * s);
+    }
+}
+
+// =====================================================================
+//  9. ALARM ÇALARKEN BÖLÜNMÜŞ ELF KALKANI BUTONLARI (Sustur | +5 dk)
+// =====================================================================
+static inline void DrawRingingButton(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
+                                     const AnimButtonState& st, bool isDismiss, bool isFocused, double timeMs) {
+    float scale = 1.0f + st.hover * 0.02f - st.press * 0.035f;
+    float yShift = st.press * 1.2f * s - st.hover * 0.5f * s;
+    float nw = w * scale, nh = h * scale;
+    float nx = x + (w - nw) * 0.5f, ny = y + (h - nh) * 0.5f + yShift;
+    float cut = 10.5f * s;
+
+    float ringPulse = 0.55f + 0.45f * (float)sin(timeMs * 0.009);
+    COLORREF accent = isDismiss ? RGB(255, 102, 84) : RGB(255, 206, 110);
+    COLORREF topC   = isDismiss
+        ? MixRGB(RGB(56, 20, 22), RGB(84, 30, 30), st.hover)
+        : MixRGB(RGB(44, 34, 16), RGB(70, 54, 24), st.hover);
+    COLORREF botC   = isDismiss
+        ? MixRGB(RGB(26, 11, 14), RGB(44, 18, 20), st.hover)
+        : MixRGB(RGB(22, 16, 10), RGB(40, 30, 14), st.hover);
+
+    Gdiplus::GraphicsPath p;
+    AddElvenCrestPath(p, nx, ny, nw, nh, cut);
+
+    // Dış nabız halesi
+    Gdiplus::Pen aura(ToGd(accent, (isDismiss ? (0.30f + 0.36f * ringPulse) : 0.25f) + 0.28f * st.hover), 5.2f * s);
+    aura.SetLineJoin(Gdiplus::LineJoinRound);
+    g.DrawPath(&aura, &p);
+
+    // 3-duraklı üst cam parlama dolgusu (v1.1.0 Ana Aksiyon Butonu ile birebir dil)
+    {
+        Gdiplus::LinearGradientBrush bg(
+            Gdiplus::PointF(nx, ny), Gdiplus::PointF(nx, ny + nh),
+            ToGd(topC, 0.92f), ToGd(botC, 0.95f)
+        );
+        COLORREF glazeTop = MixRGB(topC, RGB(255, 244, 224), 0.16f + 0.12f * st.hover);
+        Gdiplus::Color stops[3] = { ToGd(glazeTop, 0.92f), ToGd(topC, 0.92f), ToGd(botC, 0.96f) };
+        Gdiplus::REAL pos[3] = { 0.0f, 0.36f, 1.0f };
+        bg.SetInterpolationColors(stops, pos, 3);
+        g.FillPath(&bg, &p);
+    }
+
+    // İnce iç pahlı Elf çerçevesi
+    {
+        Gdiplus::GraphicsPath ip;
+        AddElvenCrestPath(ip, nx + 2.2f * s, ny + 2.2f * s, nw - 4.4f * s, nh - 4.4f * s, cut * 0.82f);
+        Gdiplus::Pen ipen(ToGd(accent, 0.24f + 0.28f * st.hover), 0.9f * s);
+        g.DrawPath(&ipen, &ip);
+    }
+
+    DrawButtonFXInsideClip(g, p, nx, ny, nw, nh, s, st, accent, 1.0f);
+
+    Gdiplus::Pen rim(ToGd(accent, 0.88f + 0.12f * st.hover), (1.35f + 0.4f * st.hover) * s);
+    rim.SetLineJoin(Gdiplus::LineJoinRound);
+    g.DrawPath(&rim, &p);
+
+    // Sol ve sağ uç elmas mücevherleri
+    float dr = (2.3f + 0.6f * st.hover) * s;
+    Gdiplus::Color dFill = Gdiplus::Color(ClampB(195.0f + 60.0f * st.hover), 255, 242, 220);
+    Gdiplus::Color dRim  = ToGd(accent, 0.95f);
+    DrawDiamond(g, nx + 0.5f * s,      ny + nh * 0.5f, dr, dr, dFill, &dRim, 0.95f * s);
+    DrawDiamond(g, nx + nw - 0.5f * s, ny + nh * 0.5f, dr, dr, dFill, &dRim, 0.95f * s);
+
+    if (isFocused) {
+        Gdiplus::GraphicsPath fp;
+        AddElvenCrestPath(fp, nx - 2.5f * s, ny - 2.5f * s, nw + 5.0f * s, nh + 5.0f * s, cut + 1.0f * s);
+        Gdiplus::Pen fPen(ToGd(accent, 0.68f), 1.0f * s);
+        fPen.SetDashStyle(Gdiplus::DashStyleDot);
+        g.DrawPath(&fPen, &fp);
+    }
+}
+
+// =====================================================================
+//  10. ÇOKLU PAHLI KRİSTAL SEKME / MOD RAYI (Ayarlar Sekmeleri, Yağmur, Tema)
+// =====================================================================
+static inline void DrawSegmentedBar(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
+                                    int count, float activePosF, int hoverIdx, float alpha01,
+                                    COLORREF accentCol = RGB(135, 225, 255),
+                                    const AnimButtonState* segAnims = NULL, int focusedIdx = -1) {
+    if (count < 2 || alpha01 <= 0.01f) return;
+    float railCut = 6.5f * s;
+    Gdiplus::GraphicsPath rail;
+    AddChamferPath(rail, x, y, w, h, railCut);
+
+    Gdiplus::SolidBrush rBg(Gdiplus::Color(ClampB(198.0f * alpha01), 9, 16, 24));
+    g.FillPath(&rBg, &rail);
+    Gdiplus::Pen rRim(Gdiplus::Color(ClampB(132.0f * alpha01), 68, 112, 148), 0.95f * s);
+    g.DrawPath(&rRim, &rail);
+
+    // İki uçta minik elmas süsü
+    DrawDiamond(g, x,     y + h * 0.5f, 1.9f * s, 1.9f * s, ToGd(accentCol, 0.62f * alpha01));
+    DrawDiamond(g, x + w, y + h * 0.5f, 1.9f * s, 1.9f * s, ToGd(accentCol, 0.62f * alpha01));
+
+    float pad = 2.0f * s;
+    float segW = (w - pad * 2.0f) / (float)count;
+    float segH = h - pad * 2.0f;
+    float segCut = 5.0f * s;
+
+    // Pasif segmentlerin hover parlaklığı
+    int activeIdx = (int)(activePosF + 0.5f);
+    if (hoverIdx >= 0 && hoverIdx < count && hoverIdx != activeIdx) {
+        float hx = x + pad + hoverIdx * segW;
+        Gdiplus::GraphicsPath hp;
+        AddChamferPath(hp, hx, y + pad, segW, segH, segCut);
+        Gdiplus::SolidBrush hbr(ToGd(accentCol, 0.16f * alpha01));
+        g.FillPath(&hbr, &hp);
+        Gdiplus::Pen hrim(ToGd(accentCol, 0.45f * alpha01), 0.85f * s);
+        g.DrawPath(&hrim, &hp);
+    }
+
+    // Kayan aktif pahlı kristal seçim tableti (spring-glide + dış bloom)
+    float kx = x + pad + ClampF(activePosF, 0.0f, (float)(count - 1)) * segW;
+    float ky = y + pad;
+    Gdiplus::GraphicsPath knob;
+    AddChamferPath(knob, kx, ky, segW, segH, segCut);
+
+    Gdiplus::Pen glowP(ToGd(accentCol, 0.28f * alpha01), 3.2f * s);
+    glowP.SetLineJoin(Gdiplus::LineJoinRound);
+    g.DrawPath(&glowP, &knob);
+
+    Gdiplus::LinearGradientBrush kBr(
+        Gdiplus::PointF(kx, ky), Gdiplus::PointF(kx, ky + segH),
+        ToGd(MixRGB(RGB(30, 82, 118), accentCol, 0.26f), 0.86f * alpha01),
+        ToGd(MixRGB(RGB(14, 44, 68),  accentCol, 0.12f), 0.93f * alpha01)
+    );
+    g.FillPath(&kBr, &knob);
+    Gdiplus::Pen kRim(ToGd(accentCol, 0.92f * alpha01), 1.1f * s);
+    g.DrawPath(&kRim, &knob);
+
+    // Her segment için hover sheen + click ripple + klavye odak halkası
+    for (int i = 0; i < count; i++) {
+        float sx = x + pad + i * segW;
+        if (segAnims && (segAnims[i].sheen < 1.0f || segAnims[i].ripple < 1.0f)) {
+            Gdiplus::GraphicsPath sp;
+            AddChamferPath(sp, sx, ky, segW, segH, segCut);
+            DrawButtonFXInsideClip(g, sp, sx, ky, segW, segH, s, segAnims[i], accentCol, alpha01);
+        }
+        if (focusedIdx == i) {
+            Gdiplus::GraphicsPath fp;
+            AddChamferPath(fp, sx, ky, segW, segH, segCut);
+            Gdiplus::Pen fPen(ToGd(accentCol, 0.72f * alpha01), 1.0f * s);
+            fPen.SetDashStyle(Gdiplus::DashStyleDot);
+            g.DrawPath(&fPen, &fp);
+        }
+    }
+}
+
+// =====================================================================
+//  11. SATIR İÇİ KRİSTAL ELMAS TUTAMAÇLI SES / KARARTMA KAYDIRICISI
+// =====================================================================
+static inline void DrawInlineVolumeSlider(Gdiplus::Graphics& g, float x1, float x2, float cy, float s,
+                                          float normVal, bool enabled, float activeBlend01, float alpha01,
+                                          COLORREF accentCol = RGB(135, 225, 255)) {
+    if (alpha01 <= 0.01f) return;
+    float w = x2 - x1;
+    float h = 5.0f * s;
+    float y = cy - h * 0.5f;
+    float p = ClampF(normVal, 0.0f, 1.0f);
+    float thumbX = x1 + w * p;
+    float enF = enabled ? 1.0f : 0.38f;
+    float act = ClampF(activeBlend01, 0.0f, 1.0f);
+
+    Gdiplus::GraphicsPath tr;
+    AddPillPath(tr, x1, y, w, h, h * 0.5f);
+    Gdiplus::SolidBrush bg(Gdiplus::Color(ClampB(195.0f * alpha01), 8, 15, 23));
+    g.FillPath(&bg, &tr);
+    Gdiplus::Pen rim(Gdiplus::Color(ClampB(125.0f * alpha01 * enF), 68, 112, 146), 0.85f * s);
+    g.DrawPath(&rim, &tr);
+
+    float fw = w * p;
+    if (fw > 1.5f * s) {
+        Gdiplus::GraphicsPath fp;
+        AddPillPath(fp, x1, y, fw < h ? h : fw, h, h * 0.5f);
+        COLORREF cLo = MixRGB(RGB(26, 62, 88), accentCol, 0.45f);
+        Gdiplus::LinearGradientBrush fb(
+            Gdiplus::PointF(x1, cy), Gdiplus::PointF(x2, cy),
+            ToGd(cLo, 0.85f * alpha01 * enF),
+            ToGd(accentCol, 0.96f * alpha01 * enF)
+        );
+        g.FillPath(&fb, &fp);
+    }
+
+    // v1.1.0 Opacity Slider ile aynı kristal tutamaç: dış aura + koyu gövde + parlak halka + elmas çekirdek
+    float r = (4.8f + 1.4f * act) * s;
+    if (act > 0.02f && enabled) {
+        float auraR = r + 3.6f * s * act;
+        Gdiplus::SolidBrush auraBr(ToGd(accentCol, 0.32f * act * alpha01));
+        g.FillEllipse(&auraBr, thumbX - auraR, cy - auraR, auraR * 2.0f, auraR * 2.0f);
+    }
+
+    Gdiplus::SolidBrush thFill(ToGd(enabled ? RGB(20, 42, 60) : RGB(18, 28, 38), 0.96f * alpha01));
+    g.FillEllipse(&thFill, thumbX - r, cy - r, r * 2.0f, r * 2.0f);
+
+    Gdiplus::Pen thRim(ToGd(enabled ? accentCol : RGB(115, 142, 165), 0.95f * alpha01), (1.35f + 0.35f * act) * s);
+    g.DrawEllipse(&thRim, thumbX - r, cy - r, r * 2.0f, r * 2.0f);
+
+    float coreR = (2.0f + 0.5f * act) * s;
+    DrawDiamond(g, thumbX, cy, coreR, coreR,
+                ToGd(enabled ? RGB(238, 252, 255) : RGB(130, 155, 175), 0.96f * alpha01));
+}
+
+// =====================================================================
+//  12. TAM EKRAN SIĞINAK DOCK BUTONU (Pahlı Elf Kristali + Sheen & Ripple)
+// =====================================================================
+static inline void DrawDockCrystalButton(Gdiplus::Graphics& g, float x, float y, float w, float h, float s,
+                                         const AnimButtonState& st, bool active, COLORREF accentCol,
+                                         float alpha01, bool isCrest = false) {
+    if (alpha01 <= 0.01f) return;
+    float scale = 1.0f + st.hover * 0.028f - st.press * 0.042f;
+    float yShift = st.press * 1.1f * s - st.hover * 0.5f * s;
+    float nw = w * scale, nh = h * scale;
+    float nx = x + (w - nw) * 0.5f, ny = y + (h - nh) * 0.5f + yShift;
+    float cut = (isCrest ? 8.0f : 6.5f) * s;
+
+    Gdiplus::GraphicsPath bp;
+    if (isCrest) AddElvenCrestPath(bp, nx, ny, nw, nh, cut);
+    else         AddChamferPath(bp, nx, ny, nw, nh, cut);
+
+    if (active || st.hover > 0.02f) {
+        float auraA = (active ? 0.22f : 0.0f) + 0.30f * st.hover;
+        Gdiplus::Pen aura(ToGd(accentCol, auraA * alpha01), 3.8f * s);
+        aura.SetLineJoin(Gdiplus::LineJoinRound);
+        g.DrawPath(&aura, &bp);
+    }
+
+    COLORREF topC = active
+        ? MixRGB(RGB(22, 52, 76), accentCol, 0.24f + 0.16f * st.hover)
+        : MixRGB(RGB(14, 26, 38), accentCol, 0.18f * st.hover);
+    COLORREF botC = active
+        ? MixRGB(RGB(11, 28, 44), accentCol, 0.12f + 0.08f * st.hover)
+        : MixRGB(RGB(9, 16, 25),  accentCol, 0.08f * st.hover);
+    COLORREF glaze = MixRGB(topC, RGB(230, 250, 255), 0.14f + 0.12f * st.hover);
+
+    Gdiplus::LinearGradientBrush fbr(
+        Gdiplus::PointF(nx, ny), Gdiplus::PointF(nx, ny + nh),
+        ToGd(glaze, 0.90f * alpha01), ToGd(botC, 0.94f * alpha01)
+    );
+    Gdiplus::Color stops[3] = { ToGd(glaze, 0.90f * alpha01), ToGd(topC, 0.90f * alpha01), ToGd(botC, 0.95f * alpha01) };
+    Gdiplus::REAL pos[3] = { 0.0f, 0.36f, 1.0f };
+    fbr.SetInterpolationColors(stops, pos, 3);
+    g.FillPath(&fbr, &bp);
+
+    DrawButtonFXInsideClip(g, bp, nx, ny, nw, nh, s, st, accentCol, alpha01);
+
+    COLORREF rimCol = (active || st.hover > 0.05f)
+        ? MixRGB(RGB(90, 140, 175), accentCol, active ? (0.80f + 0.20f * st.hover) : st.hover)
+        : RGB(72, 110, 142);
+    Gdiplus::Pen bpen(ToGd(rimCol, (active ? 0.94f : (0.62f + 0.32f * st.hover)) * alpha01), (1.05f + 0.35f * st.hover) * s);
+    bpen.SetLineJoin(Gdiplus::LineJoinRound);
+    g.DrawPath(&bpen, &bp);
+
+    if (active || isCrest) {
+        float dr = (1.8f + 0.5f * st.hover) * s;
+        Gdiplus::Color dFill = ToGd(MixRGB(accentCol, RGB(240, 252, 255), 0.45f), 0.88f * alpha01);
+        DrawDiamond(g, nx + 0.5f * s,      ny + nh * 0.5f, dr, dr, dFill);
+        DrawDiamond(g, nx + nw - 0.5f * s, ny + nh * 0.5f, dr, dr, dFill);
+    }
 }
 
 } // namespace MoriaUI

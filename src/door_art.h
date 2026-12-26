@@ -66,11 +66,19 @@ static void DrawStarShape(HDC hdc, float cx, float cy, float rOut, float rIn, in
 // =====================================================================
 //  GDI+ YARDIMCILARI (Çok Katmanlı Sinematik Ithildin Işıması)
 // =====================================================================
+static inline BYTE ClampArtByte(float v) {
+    if (v <= 0.0f) return 0;
+    if (v >= 255.0f) return 255;
+    return (BYTE)(v + 0.5f);
+}
+
 static void DrawIthildinPath(Gdiplus::Graphics& g, const Gdiplus::GraphicsPath& path, float s,
                              float coreW = 1.25f, float glowScale = 1.0f) {
-    Gdiplus::Pen pAura(Gdiplus::Color((BYTE)(44 * glowScale), 60, 175, 235), (coreW + 6.0f) * s);
-    Gdiplus::Pen pMid(Gdiplus::Color((BYTE)(100 * glowScale), 120, 222, 255), (coreW + 2.5f) * s);
-    Gdiplus::Pen pCore(Gdiplus::Color((BYTE)(242 * glowScale), 232, 252, 255), coreW * s);
+    if (glowScale < 0.0f) glowScale = 0.0f;
+    if (glowScale > 1.5f) glowScale = 1.5f;
+    Gdiplus::Pen pAura(Gdiplus::Color(ClampArtByte(44.0f * glowScale), 60, 175, 235), (coreW + 6.0f) * s);
+    Gdiplus::Pen pMid(Gdiplus::Color(ClampArtByte(100.0f * glowScale), 120, 222, 255), (coreW + 2.5f) * s);
+    Gdiplus::Pen pCore(Gdiplus::Color(ClampArtByte(242.0f * glowScale), 232, 252, 255), coreW * s);
 
     pAura.SetLineJoin(Gdiplus::LineJoinRound); pAura.SetStartCap(Gdiplus::LineCapRound); pAura.SetEndCap(Gdiplus::LineCapRound);
     pMid.SetLineJoin(Gdiplus::LineJoinRound);  pMid.SetStartCap(Gdiplus::LineCapRound);  pMid.SetEndCap(Gdiplus::LineCapRound);
@@ -149,7 +157,8 @@ static float ValueNoise2D(float x, float y) {
     float ux = fx * fx * (3.0f - 2.0f * fx);
     float uy = fy * fy * (3.0f - 2.0f * fy);
     auto rnd = [](int a, int b) -> float {
-        return (HashU32((unsigned int)(a * 374761393 + b * 668265263)) & 0xFFFF) / 65535.0f;
+        unsigned int h = (unsigned int)a * 374761393u + (unsigned int)b * 668265263u;
+        return (HashU32(h) & 0xFFFFu) / 65535.0f;
     };
     float n00 = rnd(ix, iy),     n10 = rnd(ix + 1, iy);
     float n01 = rnd(ix, iy + 1), n11 = rnd(ix + 1, iy + 1);
@@ -170,6 +179,7 @@ static float FbmRock(float x, float y) {
 }
 
 static void RenderRockTextureDIB(HDC hdc, int w, int h, float s) {
+    if (w <= 0 || h <= 0 || s <= 0.001f) return;
     BITMAPINFO bmi = {};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bmi.bmiHeader.biWidth = w;
@@ -180,7 +190,10 @@ static void RenderRockTextureDIB(HDC hdc, int w, int h, float s) {
 
     void* bits = NULL;
     HBITMAP hDib = CreateDIBSection(hdc, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
-    if (!hDib || !bits) return;
+    if (!hDib || !bits) {
+        if (hDib) DeleteObject(hDib);
+        return;
+    }
 
     DWORD* px = (DWORD*)bits;
     float cx = w * 0.5f, cy = h * 0.36f;
@@ -238,12 +251,14 @@ static void DrawMovieAccurateMoriaDoor(Gdiplus::Graphics& g, float s, int w, int
     {
         Gdiplus::Pen darkSeam(Gdiplus::Color(175, 4, 7, 10), 2.5f * s);
         Gdiplus::Pen faintIthildinSeam(Gdiplus::Color(45, 110, 205, 245), 1.0f * s);
-        for (int y = (int)(yArcMid - rInner + 14 * s); y < (int)(yBot - 10 * s); y += (int)(8 * s)) {
+        int seamStep = (int)(8.0f * s);
+        if (seamStep < 1) seamStep = 1;
+        for (int y = (int)(yArcMid - rInner + 14 * s); y < (int)(yBot - 10 * s); y += seamStep) {
             float j0 = sinf(y * 0.07f) * 0.8f * s;
-            float j1 = sinf((y + 8 * s) * 0.07f) * 0.8f * s;
-            g.DrawLine(&darkSeam, cx + j0, (float)y, cx + j1, (float)(y + 8 * s));
+            float j1 = sinf((y + seamStep) * 0.07f) * 0.8f * s;
+            g.DrawLine(&darkSeam, cx + j0, (float)y, cx + j1, (float)(y + seamStep));
             if (y > (int)(260 * s))
-                g.DrawLine(&faintIthildinSeam, cx + j0 + 1.0f * s, (float)y, cx + j1 + 1.0f * s, (float)(y + 8 * s));
+                g.DrawLine(&faintIthildinSeam, cx + j0 + 1.0f * s, (float)y, cx + j1 + 1.0f * s, (float)(y + seamStep));
         }
     }
 
@@ -512,6 +527,7 @@ static void DrawFlowingInscriptionFastGDI(HDC hdc, float s, float x1, float x2,
                                           float yArcMid, float yBottom, double timeMs,
                                           COLORREF glow, COLORREF crisp) {
     (void)x1; (void)x2;
+    if (s <= 0.001f) return;
     float cx = (W_BASE * 0.5f) * s;
     float rRune = 160.0f * s;
     float yEnd = yBottom - 10.0f * s;

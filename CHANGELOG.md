@@ -1,5 +1,55 @@
 # Changelog
 
+## 1.2.0
+- **Entegre Alarm Modu (`Uyku` ↔ `Alarm`)**:
+  - Telperion camgöbeği (**Uyku**) ve Laurelin altını (**Alarm**) arasında pürüzsüz renk/tema geçişli mod anahtarı.
+  - Dakika (`5 / 15 / 30 / 45 / 60 dk`) veya doğrudan hedef saat (`SS:DD` / `HH:MM`) desteği; yaz saati (DST) güvenli saat hedefi ve fare tekerleği / yön tuşlarıyla hem dakika hem `SS:DD` saatini 1'er / 5'er dakika adımlama.
+  - Süre dolduğunda sıfır-`sinf` kompleks döndürücülü **3 prosedürel alarm melodisi** (**Mithril Çan**, **Elf Arpı**, **Khazad-dûm Borusu**), ayarlanabilir alarm ses düzeyi (`%0–%100`), nabız atan arayüz, **Sustur (`Esc`)** ve **+5 dk Ertele** aksiyonları.
+- **Güç Eylemleri, Akıllı Uyku & Verimlilik Özellikleri (4 Sekmeli Çekmece: `Genel | Güç | Ses | Ekran`)**:
+  - **4 Güç Eylemi**: `Kapat` (*Varsayılan*), `Uyku (Suspend)`, `Hazırda Beklet (Hibernate)` (dinamik `powrprof.dll` + `SE_SHUTDOWN_NAME`, devre dışıysa güvenli uyku düşüşü) ve `Ekran + Ses Kapat` (`SC_MONITORPOWER`). Aktif sayaç sırasında güç eylemi değiştirilirse bekleyen `shutdown.exe` güvenle güncellenir.
+  - **Son 3 dk Ses Sönümü** (*Opsiyonel, Varsayılan: AÇIK*): Uyku süresinin son 3 dakikasında (kısa sayaçlarda orantılı) ortam sesini karesel eğriyle sıfıra sönümler.
+  - **Medyayı Otomatik Duraklat** (*Opsiyonel, Varsayılan: AÇIK*): Süre dolduğunda `VK_MEDIA_PLAY_PAUSE` ile açık video/müziği otomatik duraklatır.
+  - **Tek Tıkla `+15 dk` Uzatma**: Aktif uyku sırasında ana panelde bölünmüş Elf kalkanı, Tam Ekran Sığınak dock'unda ve tepsi sağ tık menüsünde tek tıkla 15 dakika ekleme.
+  - **Tek Tıkla Ses Sahneleri (`Gece Yolu` / `Ocak` / `Fırtına`)**: `Ayarlar → Ses` altında tek tıkla hazır ortam kombinasyonları.
+  - **Çoklu Monitör Gece Karartması** (*Opsiyonel, Varsayılan: AÇIK*): Tam Ekran Sığınak açıldığında diğer tüm ekranları senkronize koyu gece perdesiyle karartır (`Esc` / çift tık / `Alt+Tab` uyumlu).
+  - **Küresel Kısayol (`Ctrl+Alt+M`)** (*Opsiyonel, Varsayılan: AÇIK*): Herhangi bir uygulamadan paneli açıp kapatır veya Tam Ekran Sığınağı kapatır.
+  - **Per-Monitor DPI v2**: Çalışma zamanı `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` + `WM_DPICHANGED` + `GetDpiForMonitor` + `moria.manifest` desteğiyle farklı ölçekli çoklu monitörlerde keskin görünüm.
+  - **Uygulama Temalı Sistem Tepsisi Menüsü & Onay Diyalogları (`src/tray_menu.h`, `src/moria_dialog.h`)**: Standart Windows bağlam menüsü ve `MessageBoxW` pencereleri kaldırılarak pahlı Elf kristali gövdeli, vektör ikonlu/amblemli, klavye (`Tab/Ok/Enter/Esc`) ve Per-Monitor DPI v2 destekli özel M.O.R.I.A. menü ve çıkış onay diyaloglarına geçildi.
+- **Gerçek Zamanlı 44.1 kHz Stereo Fiziksel DSP Ses Motoru (`src/audio_engine.h`, `src/fireplace_synth.h`)**:
+  - **Şömine (Sıfırdan 4 Katmanlı Fiziksel Yeniden Yazım — `src/fireplace_synth.h`)**:
+    - `FireBedLayer`: `220–550 Hz` sabit geniş filtreli, taramasız, sığ kaotik hareketli (`7–20 Hz`) sıcak ocak parıltısı.
+    - `FlameLayer`: 24 sesli, yüksek örtüşmeli (`110–250 ms`, `350–1060 Hz`), 2. derece alçak geçirilmiş **kaotik-aperiodik** (`10.5–20.5 Hz`) türbülans zarflı canlı alev dilleri.
+    - `CrackleLayer`: 3 ölçekli çok-lifli kuru meşe kırılma piramidi (ince köz/çıra, kuru kabuk, meşe kütük yarılması), Friedlander N-dalgası mikro-şoku (`310 Hz – 6.0 kHz`) ve çatlak sonrası alevi basamaksız besleyen `FireState::Feed()` bağlantısı.
+    - `EmberLayer`: 8 sesli, yerel stereo konumlu, kaotik kırpışmalı (`20–35 Hz`, `1.35–3.1 kHz`) köz ve reçine cızırtısı.
+    - `FireMasterBus`: DC engelleyici + 4. derece `185 Hz` uğultu kalkanı + 64 örneklik (~1.45 ms) stereo-bağlı ileri-bakışlı yumuşak diz sınırlayıcı — `%100` ses seviyesinde bile sıfır klipleme, sıfır patlama (`Pop>26dB = 0.00/sn`) ve sıfır uğultu (`<200 Hz = %2.4`). İleride kullanım için `FirePreset` (`COZY / CALM / LIVELY`) altyapısı hazırlandı.
+  - **Yağmur (3 Mod)**:
+    - **Araç İçi** (*Varsayılan*): Sabit gürültü yerine granüler Poisson tavan/cam mikro-tıpırtı yatağı (`~1100 mikro-damla/sn`) + 4 bölgeli yarım-sinüs su-çekici (*water-hammer*) darbeli damla fiziği (keçe sönümlü çelik tavan, PVB lamine eğimli ön cam, sol/sağ temperli yan camlar, kaput/dış gövde — sıfır saf sinüs çınlaması) + 2.4 m³ döşemeli sedan kabin erken yansımaları.
+    - **Hafif Yağmur**: Yaprak/pervaz damlaları ve narin Minnaert su kabarcığı rezonansı.
+    - **Fırtına**: Stereo savrulan sağanak rüzgârı ve kanyon yankılı uzak gök gürültüsü.
+  - Tek tıkla mod çapraz geçişi (`180 ms`), alarm çalarken ortam sesini `%15`'e akıcı kısma (*ducking*), tepsiden ses susturma (`audioTimerMuted`) ve aygıt kopmalarına karşı `waveOutWrite` / `WHDR_DONE` otomatik toparlama.
+- **Tam Ekran Uyku Sığınağı (`src/fullscreen_mode.h`)**:
+  - Ayarlardan açılıp kapatılabilen yerel monitör çözünürlüğünde tam ekran sığınak (`Durin Kapısı` veya `Özel Görsel`).
+  - Özel görsellerde saat/başlık okunurluğu için yumuşak kozmik arka plan halesi, piksel tabanlı gece karartma perdesi (`%0..%75`), fare hareketsizken 3.5 sn sonra gizlenen cam kontrol çubuğu (Dock) ve `Esc` / `Alt+F4` / çift tıkla sorunsuz çıkış.
+- **Durin Tema Partikülleri (`src/particles.h`)**:
+  - Monitör Hz'sine kilitli uçuşan Ithildin tozları, 4 köşeli yıldız parıltıları, şömine korları ve dış yağmur çizgileri.
+- **Elf Kristal Tasarım & Animasyon Bütünleşmesi (`src/ui_widgets.h`, `src/fullscreen_mode.h`)**:
+  - Yeni eklenen tüm bileşenler (Mod Seçici `Uyku | Alarm`, Ayarlar Alt Sekmeleri `Genel | Ses | Ekran`, 3 Yağmur Modu, Tam Ekran Tema Seçici, Alarm `Sustur / +5 dk` butonları, satır içi ses/karartma kaydırıcıları ve Tam Ekran Dock) v1.1.0'ın **pahlı sekizgen / kanatlı Elf kalkanı** geometrisine, elmas uç aksanlarına, kristal elmas tutamaçlı kaydırıcılara ve Native Hz **hover sheen + press squash + radial click ripple** animasyonlarına geçirildi.
+- **Hata Düzeltmeleri ve Kararlılık**:
+  - **Uyku Modu Tıklanmama / Girdi Açlığı (*Input Starvation*) Çözümü**: `WinMain` mesaj pompasına `WM_VSYNC_TICK` öncesi donanım fare/klavye (`QS_INPUT`) öncelikli boşaltma ve fazla VSync birleştirme eklendi; yüksek Hz ve yüksek çözünürlüklü ekranlarda tıklamaların veya `Esc` tuşunun aç kalması tamamen giderildi (`5/5` tekrar testi).
+  - **Click-Through ve Etkileşim Düzeltmeleri**: Flyout `WM_PAINT` sonunda kapı içi `LWA_COLORKEY` (`#0D0B0C`) piksel koruması (`0` delik), ilk kare `alpha=0` click-through koruması, `CTRL_FIRE_TOGGLE` / `CTRL_RAIN_TOGGLE` tıklama ve animasyon aralığı düzeltmesi, fare hareketinde `ID_AUTOHIDE` iptali, kapanış solması sırasında tıklamayı kurtarma ve Tam Ekran Dock'ta `Karart` / `İptal` çakışması ile hızlı çift tık yutulmasının çözümü eklendi.
+  - **Tam Ekran `Esc` & Odak Düzeltmesi**: `Sanctuary::Open` penceresi artık flyout gizlenmeden önce açılıp ön plan kilidini (`SetForegroundWindow` + `AttachThreadInput` yedeği) güvenle alır; `WM_GETDLGCODE`, `WM_SYSKEYDOWN`, `WinMain` global `Esc` yakalama ve `Alt+Tab` (`WA_INACTIVE`) sonrası üstte kilitlemeyi bırakma eklendi.
+  - `WM_CLOSE` (`Alt+F4`) artık sığınak penceresini yok etmez, yumuşak şekilde gizler; özel görsel seçme penceresi fare olayı dışına ertelendi ve flyout konumu korundu.
+  - **Gerçekçi Şömine & Araç İçi Yağmur Fiziksel DSP Yenilemesi (`src/audio_engine.h`, `src/fireplace_synth.h`)**:
+    - Eski şömine motoru tamamen kaldırılıp modüler 4 katmanlı `src/fireplace_synth.h` mimarisiyle sıfırdan yazıldı; rüzgâr uğultusu, membran klavye, su dökme ve ani patlama/klipleme sorunları 60 saniyelik stres ve kulaktan dinleme doğrulamasıyla tamamen giderildi (`Clips = 0`, `Pop>26dB = 0.00/sn`, `<200 Hz = %2.4`).
+    - Araç içi yağmurdaki (`RAIN_CAR`) tonlu saf sinüs osilatörleri (`Q = 6.5–15.7`) ve sabit pembe gürültü uğultusu kaldırılarak granüler Poisson mikro-damla tıpırtısı ve 4 bölgeli (tavan döşemesi, ön cam, yan camlar, kaput) sönümlü SVF akışkan-yapı darbe modeline (`PitchAC = 0.021`, sıfır tonlu çınlama) geçildi; `Hafif Yağmur` ve `Fırtına` damlaları da aynı fiziksel SVF darbe mimarisine uyarlandı ve `Engine()` kurucu başlangıç sıfırlaması eklendi.
+  - **Genel Faz Bazlı Kod Denetimi ve Hata Düzeltmeleri**:
+    - **Click-Through / `LWA_COLORKEY` Koruması (`src/main.cpp`)**: Kapı içi piksel taraması eski `#0D0B0C` yerine gerçek `COLOR_CHROMA` (`RGB(1,2,3)`) değerinden türetilerek sabitlendi (`0x00010203u -> 0x00010202u`).
+    - **Odak, Etkileşim & Kaydırma Doğruluğu (`src/main.cpp`, `src/fullscreen_mode.h`)**: `IsDrawerCtrl` / `DrawerRowSlideFactor` yardımcılarıyla ayarlar kapanırken odak temizleme ve çekmece tıklama/ripple konumu düzeltildi; `WinMain` `WM_VSYNC_TICK` girdi boşaltması kronolojik (`time`) sıraya alındı; alarm çalarken flyout zaten açıksa yeniden konumlanması önlendi; `InputSubclassProc` içinde `Enter` ile alarm susturma eklendi; tam ekran sığınağı ses callback'lerinin `audioTimerMuted` bayrağını temizlemesi ve `WA_INACTIVE` / `WM_MOUSELEAVE` sırasında imleç/hover sıfırlaması sağlandı; `fireVol == 0` durumunda kor parıltısı kapatıldı.
+    - **Güvenlik, Taşma ve İş Parçacığı Kapatma (`src/main.cpp`, `src/audio_engine.h`)**: `LoadPending()` kalan süre taşma sınırı (`MAX_MINUTES * 60`), `ReadAlarmSecondsFromEdit()` `mktime() == -1` koruması, `BrowseCustomFullscreenImage()` silinmiş dosya yolu sıfırlaması, `Engine::Start()/Stop()`, `StopVSyncPacer()` ve `StopShutdownWorker()` olay/handle yaşam döngüsü güvenliği, `ResetEvent(m_bufDoneEvent)`, `AlarmChimeSynth` ardışık tetikleme `rampGain` koruması ve uzun süreli çalışmada (`>13.5 sa`) işaretli taşmayı önlemek için `uint32_t` sayaçlar eklendi.
+    - **Çizim, Performans ve Kaynaklar (`src/door_art.h`, `src/particles.h`, `src/ui_widgets.h`, `res/moria.manifest`)**: Sıfıra bölünme/sonsuz döngü/BYTE taşma korumaları, `AddChamferPath`/`AddElvenCrestPath`/`AddPillPath` küçük boyut güvenliği, Alarm modunda altın rengi kuyruk ışığı, `particles.h` içinde GDI+ `Pen`/`SolidBrush` yeniden kullanımı ve `moria.manifest` `1.2.0.0` sürüm eşitlemesi yapıldı.
+    - **Tüm Proje `-Wall -Wextra -Werror -Wshadow -Wundef` Sıfır Uyarı**; `MoriaS.exe` ve CMake hedefi hatasız derlendi.
+  - `"mellon"` yazıldığında saatin `Ringbearer` yazı tipiyle görüntülenmesi, `WM_DISPLAYCHANGE` tam ekran ölçek yenilemesi, `WM_VSYNC_TICK` sonu tek-kare senkronu, uyku süresi bitiminde ses ve tam ekran senkronizasyonu ile sıfır GDI sızıntısı (`delta ≤ 1`) doğrulandı.
+
 ## 1.1.0
 - **Film Kalitesinde Durin'in Kapıları (Peter Jackson LOTR)**:
   - 4 oktavlı FBM gürültü ve arduvaz damarlarıyla prosedürel Moria kaya dokusu ve ay ışığı vinyeti (32-bit DIB).

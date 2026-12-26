@@ -1,50 +1,52 @@
-# M.O.R.I.A. — Durin'in Kapıları Uyku Zamanlayıcısı
+# M.O.R.I.A. — Durin'in Kapıları Uyku ve Alarm Sığınağı
 
 *Söyle dost ve gir.* 🇬🇧 [English README](README.md)
 
 ![Moria Tepsi Arayüzü](res/preview.png)
 
-Geri sayımın ardından bilgisayarı kapatan minik bir Windows tepsi uygulaması. Video ya da müzikle
-uykuya dalanlar için ideal. Tepsi simgesine tıklayınca görev çubuğunun yanında parıldayan, kemer
-biçimli bir panel (Durin'in Kapıları) kayarak açılır. Süreyi seç, düğmeye bas, gözlerini kapat.
+Bilgisayarı geri sayımla kapatan uyku zamanlayıcısını (**Uyku** modu), entegre **Alarm** protokolünü, gerçek zamanlı stereo **Şömine + 3 Modlu Yağmur** ses motorunu, Durin partiküllerini ve tam ekran **Uyku Sığınağı**'nı tamamen Win32 / GDI+ kodunda birleştiren hafif Windows tepsi uygulaması.
 
-> **Durum:** Windows 7 / 8 / 10 / 11. Tek `.exe`, kurulum yok, bağımlılık yok, yönetici hakkı gerekmez.
+> **Durum:** Windows 7 / 8 / 10 / 11. Tek `.exe`, kurulum yok, harici bağımlılık yok, yönetici hakkı gerekmez.
 
 > [!WARNING]
 > ### ⚠️ ÖNEMLİ — Orijinal `M.O.R.I.A.` Başlığı İçin `Ringbearer` Yazı Tipi Gerekir!
 >
-> Yazı tipi lisansı nedeniyle **`ringbearer.ttf` bu depoya ve GitHub Releases bölümüne eklenmemiştir**.
-> **`ringbearer.ttf` dosyasını indirip kurmazsanız / uygulamanın yanına koymazsanız, `M.O.R.I.A.` başlık fontu yanlış görünecektir** (standart *Georgia* fontuna düşer).
+> Yazı tipi lisansı nedeniyle **`ringbearer.ttf` / `RINGM__.TTF` bu depoya ve GitHub Releases bölümüne eklenmemiştir**.
+> **`ringbearer.ttf` (veya `RINGM__.TTF`) dosyasını indirip kurmazsanız / uygulamanın yanına koymazsanız, `M.O.R.I.A.` başlık fontu yanlış görünecektir** (standart *Georgia* fontuna düşer).
 >
 > **Orijinal görünüm için (10 saniye):**
 > 1. **Ringbearer** fontunu indirin (Pete Klassen): [dafont.com/ringbearer.font](https://www.dafont.com/ringbearer.font)
-> 2. Arşivden çıkan **`ringbearer.ttf`** dosyasını **`MoriaS.exe` ile aynı klasöre koyun** veya sağ tıklayıp Windows'a **Yükle** deyin.
+> 2. Arşivden çıkan **`ringbearer.ttf`** (veya **`RINGM__.TTF`**) dosyasını **`MoriaS.exe` ile aynı klasöre koyun** veya sağ tıklayıp Windows'a **Yükle** deyin.
 
 ## Özellikler
 
-- **Tepsi paneli** — simgenin yanında açılır; başka yere tıklayınca ya da `Esc` ile kapanır. Görev çubuğunda ve Alt+Tab'da görünmez.
-- **Ekran yenileme hızına (Native Hz) senkron akıcı animasyonlar** — DWM VSync (`DwmFlush`) ile monitörünün gerçek Hz değerinde (60 / 144 / 200+ Hz) çalışan Elf kristali düğmeler, kayan seçim halesi, tıklama dalgası, gezen Ithildin parıltısı ve dönen Tengwar rünleri.
-- **Hızlı giriş** — hazır süreler (15 / 30 / 45 / 60 / 90 dk), özel dakika kutusu, fare tekerleğiyle 5'er dakika ayar, `Enter` ile başlatma.
-- **Net geri bildirim** — büyük geri sayım saati, ilerleme çubuğu, "kapılar 23:41'de kapanır", son dakikada kırmızı.
-- **Tepsi entegrasyonu** — geri sayım sürerken simge rengi değişir, tooltip kalan süreyi gösterir, sağ tık menüsünde *30 / 60 / 90 dk* hızlı başlatma ve *İptal* vardır.
-- **Uygulama yeniden başlasa da sürer** — uygulamadan çıkıp zamanlayıcıyı bırakırsan, tekrar açtığında kaldığı yerden devam eder. (Bilgisayar yeniden başlatılırsa **devam etmez**.)
-- **Windows ile başla** (sessizce tepsiye), Türkçe / İngilizce arayüz (ilk açılışta sistem dilinden), ayarlanabilir opaklık.
-- **Her şey kodla çizilir** — kapı, ağaçlar, yazıt şeridi, yıldızlar, taç, çekiç, örs ve kristal arayüz bileşenleri tamamen Win32 GDI / GDI+ ile çizilir. Gömülü görsel yoktur.
-- Tek örnek, yüksek DPI desteği, küçük ekranlarda otomatik küçülme, Explorer yeniden başlarsa simgenin geri gelmesi.
+- **Tepsi paneli ve Modlar (`Uyku` ↔ `Alarm`)** — simgenin yanında veya isteğe bağlı küresel kısayolla (`Ctrl+Alt+M`) açılır, *Telperion* camgöbeği (**Uyku**) ve *Laurelin* altını (**Alarm**) arasında akıcı renk geçişi yapar; aktif uyku sırasında tek tık **`+15 dk` uzatma** sunar, başka yere tıklayınca veya `Esc` ile kapanır.
+- **Güç Eylemleri ve Akıllı Uyku (`Ayarlar → Güç`)** — **Kapat** (*Varsayılan*), **Uyku (Suspend)**, **Hazırda Beklet (Hibernate)** veya **Ekran + Ses Kapat** arasında seçim; ayrıca isteğe bağlı **Son 3 dk Ses Sönümü** (*Varsayılan: AÇIK*) ve **Medyayı Duraklat** (*Varsayılan: AÇIK*).
+- **Alarm Protokolü** — dakika (`5/15/30/45/60 dk`) veya hedef saat (`SS:DD`) kabul eder; fare tekerleği/yön tuşlarıyla hem dakika hem `SS:DD` saatini adımlar, süre dolunca ortam sesini kısarak **3 prosedürel melodiden** (**Mithril Çan**, **Elf Arpı**, **Khazad-dûm Borusu**) seçileni ayarlanabilir **Alarm Sesi** (`%0–%100`) ile çalar (**Sustur (`Esc`)** ve **+5 dk**).
+- **Gerçek Zamanlı 44.1 kHz Stereo Fiziksel DSP Ses Motoru** — sıfır gömülü ses dosyası; kapalıyken %0 CPU tüketir, tek tık hazır sahneler (**Gece Yolu**, **Ocak**, **Fırtına**) içerir:
+  - **Şömine (`src/fireplace_synth.h`)**: 4 katmanlı fiziksel yanma motoru — uğultusuz sıcak ocak gövdesi, 24 sesli kaotik-aperiodik alev dilleri, 3 ölçekli çok-lifli kuru meşe çıtırtıları, yerel köz/reçine cızırtısı ve 1.45 ms stereo ileri-bakışlı yumuşak sınırlayıcı (sıfır klipleme, sıfır patlama, sıfır uğultu).
+  - **Yağmur (3 Mod)**: **Araç İçi** (*Varsayılan* — granüler mikro-tıpırtı, 4 bölgeli keçe sönümlü tavan/ön cam/yan cam/kaput damlaları, 2.4 m³ kabin akustiği), **Hafif Yağmur** ve **Fırtına** (rüzgâr + uzak gök gürültüsü).
+- **Tam Ekran Uyku Sığınağı ve Çoklu Monitör Karartma** — isteğe bağlı tam çözünürlüklü *Durin'in Kapıları* veya özel görsel modu (okunurluk halesi destekli), gece ekran karartması (`%0–%75`), çoklu monitörlerde **Diğer Ekranları Karart** (*Varsayılan: AÇIK*) ve `+15 dk` uzatmalı, 3.5 sn sonra gizlenen cam kontrol çubuğu. `Esc`, çift tık, `Alt+F4` veya çubuktan çıkılabilir.
+- **Ekran Hz hızında akıcı animasyonlar ve Durin partikülleri** — DWM `DwmFlush` VSync zamanlamasıyla 60–360+ Hz monitörlerde çalışan 4 sekmeli (`Genel | Güç | Ses | Ekran`) kristal arayüz, Ithildin tozları, yıldız parıltıları, korlar ve yağmur çizgileri.
+- **Sağlam ve hafif** — duruma göre değişen tepsi simgesi, canlı kalan süre, uygulama kapanıp açılınca süren uyku zamanlayıcısı, tek örnek, **Per-Monitor DPI v2** uyumu ve sıfır GDI sızıntısı.
 
 ## Kullanım
 
 | İşlem | Nasıl |
 |---|---|
-| Paneli aç | Tepsi simgesine sol tık (veya uygulamayı yeniden çalıştır) |
-| Başlat | Dakikayı seç → büyük düğme ya da `Enter` |
-| İptal | Zamanlayıcı çalışırken aynı düğme ya da tepsi sağ tık → *İptal* |
-| Bekleyen her kapatmayı iptal et | Dakika kutusuna `mellon` yazıp düğmeye bas |
-| Hızlı başlat | Tepsi sağ tık → *30 / 60 / 90 dk sonra uykuya geç* |
-| Çıkış | Tepsi sağ tık → *Çıkış* (çalışan zamanlayıcı varsa iptal edilsin mi diye sorulur) |
+| Paneli aç / kapat | Tepsi simgesine sol tık veya `Ctrl+Alt+M` (*Ayarlar → Genel*) |
+| Mod değiştir | Üstteki **Uyku** / **Alarm** anahtarına tıkla |
+| Başlat | Dakikayı (veya Alarm'da `SS:DD` saatini) seç → büyük düğme ya da `Enter` |
+| Aktif uykuyu uzat | Ana panelde, tam ekran dock'ta veya tepsi menüsünde **`+15 dk`** tıkla |
+| Güç eylemi ve Alarm sesi | *Ayarlar → Güç* içinden Kapat/Uyku/Hazırda/Ekran, Ses Sönümü, Medya Duraklat, Alarm Sesi ve Melodisi seç |
+| İptal / Sustur | Aktifken ana düğmeye bas, çalarken `Esc` ile sustur veya sağ tık menüsü |
+| Bekleyen kapatmayı iptal et | Uyku kutusuna `mellon` yazıp düğmeye bas |
+| Tam Ekran Sığınak | *Ayarlar → Ekran* içinden aç (*Diğer Ekranları Karart* dahil) veya **Tam Ekranı Önizle** (`Esc` ile çık) |
+| Ses kontrolü ve Sahneler | *Ayarlar → Ses* veya tam ekran alt çubuğundan Şömine/Yağmur/Mod ve hazır sahneleri (*Gece Yolu / Ocak / Fırtına*) seç |
+| Çıkış | Tepsi sağ tık → *Çıkış* (aktif uyku veya alarm varsa sorulur) |
 
-> ⚠️ **Dikkat:** Uygulama `shutdown.exe -s -t <saniye>` kullanır. Süre dolunca Windows açık uygulamaları
-> **kaydetmeden** kapatır. Zamanlayıcıyı başlatmadan önce işlerini kaydet.
+> ⚠️ **Dikkat:** Uyku modu `shutdown.exe -s -t <saniye>` kullanır. Süre dolunca Windows açık uygulamaları
+> **kaydetmeden** kapatır. Uyku zamanlayıcısını başlatmadan önce işlerini kaydet.
 
 ## İndir / Derle
 
@@ -90,10 +92,16 @@ Panelin ayarlarından *Windows ile Başla*'yı kapat, tepsi menüsünden çık, 
 
 ## Proje yapısı
 ```
-src/main.cpp        uygulama: pencere, tepsi, DWM VSync zamanlayıcı, zamanlayıcı mantığı, ayarlar
-src/door_art.h      Durin Kapısı çizimleri (GDI / GDI+)
-src/ui_widgets.h    Elf kristali düğmeler, anahtarlar, kaydırıcılar ve animasyonlar (GDI+)
-res/                ikon, manifest, sürüm kaynağı, önizleme görseli
+src/main.cpp             uygulama: pencere, tepsi, modlar, DWM VSync, protokol mantığı
+src/door_art.h           Durin Kapısı çizimleri (GDI / GDI+)
+src/ui_widgets.h         Elf kristali düğmeler, anahtarlar, kaydırıcılar ve animasyonlar
+src/audio_engine.h       44.1 kHz stereo DSP ses motoru (3 Mod Yağmur, 3 Alarm Melodisi, WinMM)
+src/fireplace_synth.h    4 katmanlı fiziksel Şömine motoru (ocak, alev, çıtırtı, köz, sınırlayıcı)
+src/particles.h          Durin tema partikülleri (Ithildin, yıldız, kor, yağmur)
+src/fullscreen_mode.h    Tam Ekran Uyku Sığınağı ve cam kontrol çubuğu
+src/tray_menu.h          M.O.R.I.A. temalı Elf kristali sistem tepsisi sağ tık menüsü
+src/moria_dialog.h       M.O.R.I.A. temalı Elf kristali onay diyalogları
+res/                     ikon, manifest, sürüm kaynağı, önizleme görseli
 tools/make_icon.py  res/moria.ico dosyasını yeniden üretir (Pillow gerekir)
 ```
 
