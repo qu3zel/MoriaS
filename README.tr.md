@@ -1,6 +1,6 @@
 # M.O.R.I.A. — Durin'in Kapıları Uyku ve Alarm Sığınağı
 
-*Söyle dost ve gir.* 🇬🇧 [English README](README.md)
+*Söyle dost ve gir.* · 🌐 **[Canlı Web Sitesi ve İnteraktif Demo](https://qu3zel.github.io/MoriaS/)** · 🇬🇧 [English README](README.md)
 
 ![Moria Tepsi Arayüzü](res/preview.png)
 
