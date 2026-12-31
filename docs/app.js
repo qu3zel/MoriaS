@@ -86,6 +86,35 @@
       f5_d: 'Active timers stay accurate even if the app restarts, and never trigger surprise shutdowns after a reboot.',
       f6_t: 'Portable & Open Source',
       f6_d: 'One 728 KB standalone file. No installer, no admin rights, no tracking — free and open source under the MIT License.',
+      craft_kicker: 'LIGHTWEIGHT BY DESIGN',
+      craft_title: 'Native footprint, zero background bloat.',
+      led_col_metric: 'Metric',
+      led_col_other: 'Web / Electron Apps',
+      led_r1_k: 'File size',
+      led_r1_o: '80–200 MB installer',
+      led_r2_k: 'Idle in tray',
+      led_r2_m: '0% CPU',
+      led_r2_o: 'Background timers',
+      led_r3_k: 'Audio files',
+      led_r3_m: '0 KB (live audio)',
+      led_r3_o: 'Looped MP3 seams',
+      led_r4_k: 'Refresh sync',
+      led_r4_o: 'Fixed 60 Hz',
+      led_r5_k: 'Privacy',
+      led_r5_m: '100% offline',
+      led_r5_o: 'Update / telemetry pings',
+      keys_kicker: 'QUICK CONTROLS',
+      keys_title: 'Built for effortless night-time control.',
+      key_scroll: 'Scroll',
+      key_1: 'Summon panel or exit Sanctuary from anywhere',
+      key_2: 'Nudge timer by 5 min (or 1 min with Shift)',
+      key_3: 'Unlock Doors & cancel any pending shutdown',
+      key_4: 'Extend active Sleep from panel, dock, or tray',
+      key_5: 'Exit Fullscreen Sanctuary or dismiss Alarm',
+      tab_portable: 'Portable .exe',
+      portable_note: 'Run <code>MoriaS.exe</code> directly from any folder — no admin rights or config files written. Save open work before starting a <strong>Shutdown</strong> timer (or pick <em>Sleep</em> / <em>Screen Off</em>).',
+      btn_copy: 'Copy',
+      btn_copied: 'Copied',
       dl_kicker: 'LATEST RELEASE',
       dl_title: 'Enter the Doors of Durin',
       dl_lead: 'Download the portable Windows app from GitHub Releases and run it right away — no installation required.',
@@ -180,6 +209,35 @@
       f5_d: 'Aktif zamanlayıcılar uygulama yeniden açılsa bile doğru şekilde sürer; yeniden başlatma sonrası sürpriz kapanma yapmaz.',
       f6_t: 'Taşınabilir ve Açık Kaynak',
       f6_d: 'Tek 728 KB bağımsız dosya. Kurulum yok, yönetici izni yok, izleme yok — MIT lisansıyla özgür ve açık kaynak.',
+      craft_kicker: 'HAFİF MİMARİ',
+      craft_title: 'Saf yerel performans, sıfır arka plan yükü.',
+      led_col_metric: 'Ölçüt',
+      led_col_other: 'Web / Electron Araçları',
+      led_r1_k: 'Dosya boyutu',
+      led_r1_o: '80–200 MB kurulum',
+      led_r2_k: 'Tepside boşta',
+      led_r2_m: '%0 CPU',
+      led_r2_o: 'Arka plan zamanlayıcıları',
+      led_r3_k: 'Ses dosyaları',
+      led_r3_m: '0 KB (canlı sentez)',
+      led_r3_o: 'Ek yerli MP3 döngüleri',
+      led_r4_k: 'Yenileme hızı',
+      led_r4_o: 'Sabit 60 Hz',
+      led_r5_k: 'Gizlilik',
+      led_r5_m: '%100 çevrimdışı',
+      led_r5_o: 'Telemetri / güncelleme',
+      keys_kicker: 'HIZLI KONTROLLER',
+      keys_title: 'Gece zahmetsiz kullanım için kısayollar.',
+      key_scroll: 'Tekerlek',
+      key_1: 'Her yerden paneli aç/kapat veya Sığınaktan çık',
+      key_2: 'Süreyi 5 dk adımla (Shift ile 1 dk)',
+      key_3: 'Kapıları aç ve bekleyen kapatmayı iptal et',
+      key_4: 'Aktif uykuyu panel, dock veya tepsiden uzat',
+      key_5: 'Tam Ekran Sığınaktan çık veya Alarmı sustur',
+      tab_portable: 'Taşınabilir .exe',
+      portable_note: '<code>MoriaS.exe</code> dosyasını herhangi bir klasörden kurulumsuz çalıştır — diske ayar dosyası yazmaz. <strong>Kapat</strong> zamanlayıcısı öncesi işlerini kaydet (veya <em>Uyku</em> / <em>Ekran Kapat</em> seç).',
+      btn_copy: 'Kopyala',
+      btn_copied: 'Kopyalandı',
       dl_kicker: 'SON SÜRÜM',
       dl_title: "Durin'in Kapılarından Gir",
       dl_lead: 'Taşınabilir Windows uygulamasını GitHub Releases\'tan indirip kurulum yapmadan hemen çalıştır.',
@@ -703,6 +761,45 @@
     } else {
       reveals.forEach((el) => el.classList.add('is-visible'));
     }
+
+    // Accessible Install/Build Tabs (click + Left/Right keyboard arrows)
+    const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+    const activateTab = (target) => {
+      tabBtns.forEach((btn) => {
+        const isSel = btn === target;
+        btn.setAttribute('aria-selected', String(isSel));
+        btn.tabIndex = isSel ? 0 : -1;
+        const panel = $(btn.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !isSel;
+      });
+    };
+    tabBtns.forEach((btn, idx) => {
+      btn.addEventListener('click', () => activateTab(btn));
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault();
+          const next = tabBtns[(idx + (e.key === 'ArrowRight' ? 1 : tabBtns.length - 1)) % tabBtns.length];
+          activateTab(next);
+          next.focus();
+        }
+      });
+    });
+
+    // Copy buttons for build commands
+    document.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const text = btn.getAttribute('data-copy') || '';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        btn.classList.add('is-copied');
+        btn.textContent = t('btn_copied');
+        window.setTimeout(() => {
+          btn.classList.remove('is-copied');
+          btn.textContent = t('btn_copy');
+        }, 1600);
+      });
+    });
 
     // Initial UI sync
     updatePresetHalo(60);

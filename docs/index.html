@@ -393,6 +393,87 @@
         </div>
       </section>
 
+      <!-- UNDER THE HOOD: LIGHTWEIGHT LEDGER + QUICK CONTROLS -->
+      <section class="section" id="craft">
+        <div class="container">
+          <div class="craft-grid">
+            <!-- Left: Minimal Swiss Technical Ledger -->
+            <div class="glass-panel reveal">
+              <p class="section-kicker" data-i18n="craft_kicker">LIGHTWEIGHT BY DESIGN</p>
+              <h2 class="craft-title" data-i18n="craft_title">Native footprint, zero background bloat.</h2>
+
+              <div class="ledger-scroll">
+                <table class="spec-ledger">
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="led_col_metric">Metric</th>
+                      <th scope="col">M.O.R.I.A.</th>
+                      <th scope="col" data-i18n="led_col_other">Web / Electron Apps</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td data-i18n="led_r1_k">File size</td>
+                      <td class="ledger-strong">728 KB .exe</td>
+                      <td class="ledger-muted" data-i18n="led_r1_o">80–200 MB installer</td>
+                    </tr>
+                    <tr>
+                      <td data-i18n="led_r2_k">Idle in tray</td>
+                      <td class="ledger-strong" data-i18n="led_r2_m">0% CPU</td>
+                      <td class="ledger-muted" data-i18n="led_r2_o">Background timers</td>
+                    </tr>
+                    <tr>
+                      <td data-i18n="led_r3_k">Audio files</td>
+                      <td class="ledger-strong" data-i18n="led_r3_m">0 KB (live audio)</td>
+                      <td class="ledger-muted" data-i18n="led_r3_o">Looped MP3 seams</td>
+                    </tr>
+                    <tr>
+                      <td data-i18n="led_r4_k">Refresh sync</td>
+                      <td class="ledger-strong">60–360+ Hz</td>
+                      <td class="ledger-muted" data-i18n="led_r4_o">Fixed 60 Hz</td>
+                    </tr>
+                    <tr>
+                      <td data-i18n="led_r5_k">Privacy</td>
+                      <td class="ledger-strong" data-i18n="led_r5_m">100% offline</td>
+                      <td class="ledger-muted" data-i18n="led_r5_o">Update / telemetry pings</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Right: Carved Slate Keycaps & Controls -->
+            <div class="glass-panel reveal">
+              <p class="section-kicker" data-i18n="keys_kicker">QUICK CONTROLS</p>
+              <h2 class="craft-title" data-i18n="keys_title">Built for effortless night-time control.</h2>
+
+              <ul class="key-list">
+                <li class="key-row">
+                  <span class="key-combo"><kbd>Ctrl</kbd><span class="key-plus">+</span><kbd>Alt</kbd><span class="key-plus">+</span><kbd>M</kbd></span>
+                  <span class="key-desc" data-i18n="key_1">Summon panel or exit Sanctuary from anywhere</span>
+                </li>
+                <li class="key-row">
+                  <span class="key-combo"><kbd data-i18n="key_scroll">Scroll</kbd><span class="key-sep">/</span><kbd>Shift</kbd></span>
+                  <span class="key-desc" data-i18n="key_2">Nudge timer by 5 min (or 1 min with Shift)</span>
+                </li>
+                <li class="key-row">
+                  <span class="key-combo"><kbd>mellon</kbd><span class="key-plus">+</span><kbd>Enter</kbd></span>
+                  <span class="key-desc" data-i18n="key_3">Unlock Doors &amp; cancel any pending shutdown</span>
+                </li>
+                <li class="key-row">
+                  <span class="key-combo"><kbd>+15m</kbd></span>
+                  <span class="key-desc" data-i18n="key_4">Extend active Sleep from panel, dock, or tray</span>
+                </li>
+                <li class="key-row">
+                  <span class="key-combo"><kbd>Esc</kbd></span>
+                  <span class="key-desc" data-i18n="key_5">Exit Fullscreen Sanctuary or dismiss Alarm</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- DOWNLOAD + RINGBEARER FONT NOTICE -->
       <section class="section" id="download">
         <div class="container">
@@ -411,6 +492,37 @@
                 <span class="meta-pill">Windows 7–11</span>
                 <span class="meta-pill">728 KB</span>
                 <span class="meta-pill">MIT License</span>
+              </div>
+
+              <!-- Minimal 3-Tab Quick Start / Build Switcher -->
+              <div class="install-tabs">
+                <div class="tab-bar" role="tablist" aria-label="Installation Options">
+                  <button type="button" class="tab-btn" role="tab" id="tab-portable" aria-selected="true" aria-controls="panel-portable" data-i18n="tab_portable">Portable .exe</button>
+                  <button type="button" class="tab-btn" role="tab" id="tab-msvc" aria-selected="false" aria-controls="panel-msvc" tabindex="-1">MSVC x64</button>
+                  <button type="button" class="tab-btn" role="tab" id="tab-mingw" aria-selected="false" aria-controls="panel-mingw" tabindex="-1">MinGW-w64</button>
+                </div>
+
+                <div class="tab-panel" role="tabpanel" id="panel-portable" aria-labelledby="tab-portable">
+                  <p class="portable-note" data-i18n-html="portable_note">
+                    Run <code>MoriaS.exe</code> directly from any folder — no admin rights or config files written. Save open work before starting a <strong>Shutdown</strong> timer (or pick <em>Sleep</em> / <em>Screen Off</em>).
+                  </p>
+                </div>
+
+                <div class="tab-panel" role="tabpanel" id="panel-msvc" aria-labelledby="tab-msvc" hidden>
+                  <div class="code-box">
+                    <pre><code>cmake -S . -B build -A x64
+cmake --build build --config Release</code></pre>
+                    <button type="button" class="copy-btn" data-copy="cmake -S . -B build -A x64&#10;cmake --build build --config Release" aria-label="Copy MSVC build command" data-i18n="btn_copy">Copy</button>
+                  </div>
+                </div>
+
+                <div class="tab-panel" role="tabpanel" id="panel-mingw" aria-labelledby="tab-mingw" hidden>
+                  <div class="code-box">
+                    <pre><code>cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j</code></pre>
+                    <button type="button" class="copy-btn" data-copy="cmake -S . -B build -G &quot;MinGW Makefiles&quot; -DCMAKE_BUILD_TYPE=Release&#10;cmake --build build -j" aria-label="Copy MinGW build command" data-i18n="btn_copy">Copy</button>
+                  </div>
+                </div>
               </div>
 
               <div class="hero-cta-row" style="margin-bottom:0">
