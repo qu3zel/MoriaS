@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>M.O.R.I.A. — Doors of Durin Sleep Timer &amp; Sanctuary</title>
-  <meta name="description" content="A lightweight Windows tray app combining a Doors of Durin sleep timer, ambient alarm, real-time 44.1 kHz fireplace &amp; 3-mode rain DSP, and Fullscreen Sleep Sanctuary.">
+  <meta name="description" content="A lightweight Windows tray app combining a Doors of Durin sleep timer, ambient alarm, cozy fireplace &amp; rain sounds, and Fullscreen Sleep Sanctuary.">
   <meta property="og:title" content="M.O.R.I.A. — Doors of Durin Sleep Timer &amp; Sanctuary">
-  <meta property="og:description" content="Speak, friend, and rest. Lightweight native Windows sleep timer, ambient alarm, physical stereo DSP soundscapes, and native-Hz Doors of Durin sanctuary.">
+  <meta property="og:description" content="Speak, friend, and rest. Lightweight Windows sleep timer, ambient alarm, fireplace &amp; rain sounds, and Doors of Durin fullscreen sanctuary.">
   <meta property="og:image" content="preview.png">
   <meta property="og:type" content="website">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -61,13 +61,13 @@
           <div class="hero-copy">
             <div class="eyebrow">
               <span class="eyebrow-dot" aria-hidden="true"></span>
-              <span data-i18n="eyebrow">v1.2.0 · Windows 7–11 · 728 KB · Zero Dependencies</span>
+              <span data-i18n="eyebrow">v1.2.0 · Windows 7–11 · Portable</span>
             </div>
 
             <h1 class="hero-title">M.O.R.I.A.</h1>
             <p class="hero-tagline" data-i18n="hero_tagline">Speak, friend, and rest.</p>
             <p class="hero-desc" data-i18n="hero_desc">
-              A lightweight Windows tray sanctuary drawn in pure C++17 &amp; GDI+ at your monitor's native refresh rate — combining a Sleep timer, ambient Alarm, real-time 44.1 kHz Fireplace &amp; 3-mode Rain DSP, and Fullscreen Doors of Durin.
+              A lightweight Windows tray sanctuary with a Sleep timer, ambient Alarm, cozy Fireplace &amp; Rain sounds, and Fullscreen Doors of Durin.
             </p>
 
             <div class="hero-cta-row">
@@ -93,16 +93,16 @@
 
             <div class="hero-specs">
               <div class="spec-item">
-                <span class="spec-val">44.1 kHz</span>
-                <span class="spec-lbl" data-i18n="spec_dsp">Live Procedural DSP</span>
-              </div>
-              <div class="spec-item">
-                <span class="spec-val">60–360 Hz</span>
-                <span class="spec-lbl" data-i18n="spec_vsync">DwmFlush Native VSync</span>
-              </div>
-              <div class="spec-item">
                 <span class="spec-val">728 KB</span>
                 <span class="spec-lbl" data-i18n="spec_exe">Single Portable .exe</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-val">0% CPU</span>
+                <span class="spec-lbl" data-i18n="spec_idle">When Hidden in Tray</span>
+              </div>
+              <div class="spec-item">
+                <span class="spec-val" data-i18n="spec_noinstall_val">No Install</span>
+                <span class="spec-lbl" data-i18n="spec_noinstall_lbl">Windows 7–11</span>
               </div>
             </div>
           </div>
@@ -195,10 +195,10 @@
       <section class="section" id="soundscape">
         <div class="container">
           <div class="section-header reveal">
-            <p class="section-kicker" data-i18n="sound_kicker">LIVE PROCEDURAL AUDIO</p>
-            <h2 class="section-title" data-i18n="sound_title">Synthesized in real time. Zero audio files.</h2>
+            <p class="section-kicker" data-i18n="sound_kicker">AMBIENT SOUNDSCAPE</p>
+            <h2 class="section-title" data-i18n="sound_title">Cozy fire &amp; rain. Zero audio files.</h2>
             <p class="section-lead" data-i18n="sound_lead">
-              Audition M.O.R.I.A.'s acoustic soundscapes right in your browser. Every flame flicker, dry oak crackle, cabin raindrop, and Mithril chime is computed mathematically — 0% CPU when silent.
+              Try M.O.R.I.A.'s built-in ambient sounds right in your browser — warm crackling hearth, three rain atmospheres, and gentle wake-up tones.
             </p>
           </div>
 
@@ -280,36 +280,36 @@
               </div>
             </div>
 
-            <!-- Right: Acoustic Architecture Breakdown -->
+            <!-- Right: Sound Highlights -->
             <div class="glass-panel reveal">
               <ul class="dsp-list">
                 <li class="dsp-item">
                   <div class="dsp-item-head">
-                    <span class="dsp-name" data-i18n="dsp_1_t">4-Layer Physical Fireplace</span>
-                    <span class="dsp-tag">fireplace_synth.h</span>
+                    <span class="dsp-name" data-i18n="dsp_1_t">Warm Fireplace</span>
+                    <span class="dsp-tag" data-i18n="dsp_1_tag">Hearth</span>
                   </div>
-                  <p class="dsp-desc" data-i18n="dsp_1_d">Rumble-free warm hearth bed (220–550 Hz), 24-voice chaotic-aperiodic flame tongues, 3-scale multi-fiber dry oak crackles, and localized ember sizzle.</p>
+                  <p class="dsp-desc" data-i18n="dsp_1_d">Soft burning flames, natural dry oak crackles, and gentle glowing embers — balanced for rest with no harsh rumble or sudden pops.</p>
                 </li>
                 <li class="dsp-item">
                   <div class="dsp-item-head">
-                    <span class="dsp-name" data-i18n="dsp_2_t">Lookahead Soft-Knee Bus</span>
-                    <span class="dsp-tag">1.45 ms · 0 Clips</span>
+                    <span class="dsp-name" data-i18n="dsp_2_t">Car Interior Rain</span>
+                    <span class="dsp-tag" data-i18n="dsp_2_tag">Default</span>
                   </div>
-                  <p class="dsp-desc" data-i18n="dsp_2_d">4th-order 185 Hz rumble shield + 64-sample stereo-linked lookahead limiter keeps crackles crisp with zero popping or clipping even at 100% volume.</p>
+                  <p class="dsp-desc" data-i18n="dsp_2_d">Soft raindrops tapping on a car roof, windshield, and side windows — cozy, sheltered cabin acoustics.</p>
                 </li>
                 <li class="dsp-item">
                   <div class="dsp-item-head">
-                    <span class="dsp-name" data-i18n="dsp_3_t">Car Interior Cabin Rain</span>
-                    <span class="dsp-tag">4-Zone SVF</span>
+                    <span class="dsp-name" data-i18n="dsp_3_t">Light Rain &amp; Storm</span>
+                    <span class="dsp-tag" data-i18n="dsp_3_tag">3 Modes</span>
                   </div>
-                  <p class="dsp-desc" data-i18n="dsp_3_d">Granular Poisson micro-patter paired with 4-zone fluid-structure drops on felt-damped roof, laminated windshield, side glass, and hood.</p>
+                  <p class="dsp-desc" data-i18n="dsp_3_d">Switch smoothly between sheltered Car Interior, gentle outdoor Light Rain, or a deep Storm with distant thunder.</p>
                 </li>
                 <li class="dsp-item">
                   <div class="dsp-item-head">
-                    <span class="dsp-name" data-i18n="dsp_4_t">Smart Sleep Fade &amp; Ducking</span>
-                    <span class="dsp-tag">3 min Fade</span>
+                    <span class="dsp-name" data-i18n="dsp_4_t">Sleep Fade &amp; Alarm Tones</span>
+                    <span class="dsp-tag" data-i18n="dsp_4_tag">3 min Fade</span>
                   </div>
-                  <p class="dsp-desc" data-i18n="dsp_4_d">Smooth quadratic fade-out over the final 3 minutes of sleep, automatic ambient ducking when an alarm chimes, and auto-pause media at completion.</p>
+                  <p class="dsp-desc" data-i18n="dsp_4_d">Gently fades ambient sound over the final 3 minutes of sleep, pauses open media automatically, and wakes you with Mithril Bell, Elven Harp, or Khazad-dûm Horn.</p>
                 </li>
               </ul>
             </div>
@@ -324,7 +324,7 @@
             <p class="section-kicker" data-i18n="feat_kicker">CRAFTED FOR WINDOWS</p>
             <h2 class="section-title" data-i18n="feat_title">Quiet precision in every pixel.</h2>
             <p class="section-lead" data-i18n="feat_lead">
-              Built with native Win32, GDI+, DWM, and WinMM APIs — no Electron, no webview overhead, no background bloat.
+              Built natively for Windows — lightweight, fast, and stays out of your way.
             </p>
           </div>
 
@@ -336,7 +336,7 @@
                 </svg>
               </div>
               <h3 data-i18n="f1_t">Sleep &amp; Alarm Modes</h3>
-              <p data-i18n="f1_d">Switch seamlessly between Shutdown, Suspend, Hibernate, or Screen + Audio Off — or set a wall-clock HH:MM Alarm with +5m snooze and one-click +15m extend.</p>
+              <p data-i18n="f1_d">Shutdown, Sleep, Hibernate, or Screen + Audio Off — plus an HH:MM Alarm with +5m snooze and one-click +15m extend.</p>
             </article>
 
             <article class="feature-card reveal">
@@ -346,7 +346,7 @@
                 </svg>
               </div>
               <h3 data-i18n="f2_t">Fullscreen Sleep Sanctuary</h3>
-              <p data-i18n="f2_d">Optional native-resolution Doors of Durin or custom image sanctuary with adjustable night dimmer (0–75%), multi-monitor dimming, and auto-hiding glass dock.</p>
+              <p data-i18n="f2_d">Optional fullscreen Doors of Durin or your own custom wallpaper with night dimmer (0–75%), multi-monitor dimming, and an auto-hiding dock.</p>
             </article>
 
             <article class="feature-card reveal">
@@ -355,8 +355,8 @@
                   <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/>
                 </svg>
               </div>
-              <h3 data-i18n="f3_t">Native-Hz DwmFlush VSync</h3>
-              <p data-i18n="f3_d">Locked directly to your monitor's VBlank (60 / 144 / 240 / 360+ Hz) with cached offscreen buffers, Durin particles, and 0% CPU when hidden in the tray.</p>
+              <h3 data-i18n="f3_t">Fluid, Low-Impact Motion</h3>
+              <p data-i18n="f3_d">Silky animations and drifting Durin particles that stay smooth on any display, using 0% CPU when hidden in the tray.</p>
             </article>
 
             <article class="feature-card reveal">
@@ -366,8 +366,8 @@
                   <path d="M7 10h10M7 14h6"/>
                 </svg>
               </div>
-              <h3 data-i18n="f4_t">Custom Elven Tray &amp; Dialogs</h3>
-              <p data-i18n="f4_d">Replaces stock Windows popups with chamfered crystal tray menus and confirmation dialogs, Per-Monitor DPI v2 crispness, and a global Ctrl+Alt+M shortcut.</p>
+              <h3 data-i18n="f4_t">Custom Moria Tray &amp; Menus</h3>
+              <p data-i18n="f4_d">Matching crystal tray right-click menu and dialogs, sharp scaling on any screen, and a global Ctrl+Alt+M shortcut.</p>
             </article>
 
             <article class="feature-card reveal">
@@ -376,8 +376,8 @@
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
                 </svg>
               </div>
-              <h3 data-i18n="f5_t">Reboot-Safe &amp; Single Instance</h3>
-              <p data-i18n="f5_d">Active sleep countdowns survive app restarts using wall-clock math and boot-time checks, never triggering surprise shutdowns after a reboot.</p>
+              <h3 data-i18n="f5_t">Safe Restarts &amp; Timers</h3>
+              <p data-i18n="f5_d">Active timers stay accurate even if the app restarts, and never trigger surprise shutdowns after a reboot.</p>
             </article>
 
             <article class="feature-card reveal">
@@ -387,7 +387,7 @@
                 </svg>
               </div>
               <h3 data-i18n="f6_t">Portable &amp; Open Source</h3>
-              <p data-i18n="f6_d">One 728 KB standalone executable. No installer, no admin privileges, no network calls, no telemetry — MIT licensed C++17 source code on GitHub.</p>
+              <p data-i18n="f6_d">One 728 KB standalone file. No installer, no admin rights, no tracking — free and open source under the MIT License.</p>
             </article>
           </div>
         </div>
@@ -402,15 +402,15 @@
                 <p class="section-kicker" data-i18n="dl_kicker">LATEST RELEASE</p>
                 <h2 class="section-title" data-i18n="dl_title">Enter the Doors of Durin</h2>
                 <p class="section-lead" data-i18n="dl_lead">
-                  Download the portable Windows binary directly from GitHub Releases or compile it yourself with CMake and MSVC / MinGW-w64.
+                  Download the portable Windows app from GitHub Releases and run it right away — no installation required.
                 </p>
               </div>
 
               <div class="download-meta">
                 <span class="meta-pill">v1.2.0</span>
-                <span class="meta-pill">Windows 7–11 (x64)</span>
+                <span class="meta-pill">Windows 7–11</span>
+                <span class="meta-pill">728 KB</span>
                 <span class="meta-pill">MIT License</span>
-                <span class="meta-pill">C++17 · Win32 / GDI+</span>
               </div>
 
               <div class="hero-cta-row" style="margin-bottom:0">
