@@ -16,7 +16,9 @@ cmake-build-*/
 *.suo
 
 # Yazı tipi dosyaları depoya EKLENMEZ (lisansı ayrı; README'ye bakın)
+# İstisna: yalnızca web sitesi başlığı için docs/fonts/ringbearer.ttf
 *.ttf
+!docs/fonts/ringbearer.ttf
 *.otf
 
 # Python
