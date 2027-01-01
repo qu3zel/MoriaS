@@ -1,6 +1,6 @@
 <div align="center">
 
-# M.O.R.I.A.
+# M O R I A S
 
 ### *Durin'in Kapıları — Uyku Zamanlayıcısı, Ortam Alarmı ve Tam Ekran Sığınak*
 
