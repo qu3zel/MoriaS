@@ -5,7 +5,7 @@
 ### *Doors of Durin — Sleep Timer, Ambient Alarm & Fullscreen Sanctuary*
 
 *Speak, friend, and rest.*<br>
-A lightweight Windows tray sanctuary drawn in pure C++17 &amp; GDI+ at your monitor's native refresh rate — combining a Sleep timer, ambient Alarm, real-time 44.1 kHz Fireplace &amp; 3-mode Rain DSP, and Fullscreen Doors of Durin.
+A lightweight Windows tray sanctuary drawn in pure C++17 &amp; GDI+ — combining a Sleep timer, ambient Alarm, real-time Fireplace &amp; 3-mode Rain DSP, and Fullscreen Doors of Durin.
 
 <br>
 
