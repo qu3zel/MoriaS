@@ -30,7 +30,7 @@ Saf C++17 ve GDI+ ile çizilen hafif Windows tepsi sığınağı — Uyku zamanl
 
 <br>
 
-<img src="res/preview.png" alt="M.O.R.I.A. Durin'in Kapıları Tepsi Paneli" width="380">
+<img src="res/preview.png" alt="M.O.R.I.A. — Durin'in Kapıları Uyku Zamanlayıcısı ve Sığınak Önizlemesi" width="860">
 
 <sub><i>Tamamen prosedürel Win32 / GDI+ çizimi — sıfır görsel dosyası, sıfır ses dosyası, ~728 KB tek taşınabilir çalıştırılabilir dosya.</i></sub>
 

@@ -30,7 +30,7 @@ A lightweight Windows tray sanctuary drawn in pure C++17 &amp; GDI+ — combinin
 
 <br>
 
-<img src="res/preview.png" alt="M.O.R.I.A. Doors of Durin Tray Panel" width="380">
+<img src="res/preview.png" alt="M.O.R.I.A. — Doors of Durin Sleep Timer & Sanctuary Preview" width="860">
 
 <sub><i>Pure procedural Win32 / GDI+ artwork — zero image assets, zero audio files, ~728 KB standalone executable.</i></sub>
 
