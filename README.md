@@ -1,6 +1,6 @@
 <div align="center">
 
-# M.O.R.I.A.
+# M O R I A S
 
 ### *Doors of Durin — Sleep Timer, Ambient Alarm & Fullscreen Sanctuary*
 
