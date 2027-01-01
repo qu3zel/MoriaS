@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://qu3zel.github.io/MoriaS/sitemap.xml
