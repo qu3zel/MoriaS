@@ -5,7 +5,7 @@
 ### *Durin'in Kapıları — Uyku Zamanlayıcısı, Ortam Alarmı ve Tam Ekran Sığınak*
 
 *Söyle dost ve dinlen.*<br>
-Monitörünün doğal yenileme hızında saf C++17 ve GDI+ ile çizilen hafif Windows tepsi sığınağı — Uyku zamanlayıcısı, ortam Alarmları, gerçek zamanlı 44.1 kHz Şömine + 3 Modlu Yağmur DSP ve Tam Ekran Durin Kapıları bir arada.
+Saf C++17 ve GDI+ ile çizilen hafif Windows tepsi sığınağı — Uyku zamanlayıcısı, ortam Alarmları, Şömine + 3 Modlu Yağmur DSP ve Tam Ekran Durin Kapıları bir arada.
 
 <br>
 
